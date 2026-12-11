@@ -3,6 +3,7 @@ const { Candidate, Election, CandidateApplication } = require('../models/index.j
 const fabricService = require('../services/fabricService.js');
 const { authenticate, authorize  } = require('../middleware/auth.middleware.js');
 const { csrfProtection } = require('../middleware/csrf.middleware.js');
+const { validateCandidateRegister, handleValidationErrors } = require('../middleware/validation.middleware.js');
 
 const router = express.Router();
 const canAccessElection = (req, election) => {
@@ -265,7 +266,7 @@ router.get('/:id', async (req, res) => {
  * POST /api/v1/candidates
  * Register a new candidate (Admin only)
  */
-router.post('/', authenticate, authorize('admin'), csrfProtection, async (req, res) => {
+router.post('/', authenticate, authorize('admin'), csrfProtection, validateCandidateRegister, handleValidationErrors, async (req, res) => {
     try {
         const {
             electionId,

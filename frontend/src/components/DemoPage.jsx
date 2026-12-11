@@ -9,7 +9,7 @@ import {
   AnimatedButton, 
   SlideInHorizontal 
 } from './AnimationWrapper.jsx'
-import { Moon, Sun, Menu, X, Shield, BarChart3, Fingerprint } from 'lucide-react'
+import { Menu, X, Shield, BarChart3, Fingerprint } from 'lucide-react'
 
 // --- MOCK DATA ---
 const TURNOUT_DATA = [
@@ -27,11 +27,11 @@ const TURNOUT_DATA = [
 ]
 
 const DEPT_DATA = [
-  { name: 'Computer Science', value: 35, color: 'var(--brand)' },
-  { name: 'Engineering', value: 25, color: 'var(--brand-strong)' },
-  { name: 'Liberal Arts', value: 20, color: 'var(--accent)' },
-  { name: 'Medicine', value: 15, color: 'var(--success)' },
-  { name: 'Others', value: 5, color: 'var(--ink-soft)' },
+  { name: 'Computer Science', value: 35, color: 'var(--cv-brand-700)' },
+  { name: 'Engineering', value: 25, color: 'var(--cv-brand-strong)' },
+  { name: 'Liberal Arts', value: 20, color: 'var(--cv-accent)' },
+  { name: 'Medicine', value: 15, color: 'var(--cv-success-700)' },
+  { name: 'Others', value: 5, color: 'var(--cv-ink-soft)' },
 ]
 
 // --- COMPONENTS ---
@@ -41,12 +41,12 @@ const DEPT_DATA = [
  */
 function SecurityPulse() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', background: 'var(--surface-2)', borderRadius: '999px', border: '1px solid var(--line-soft)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', background: 'var(--cv-surface-2)', borderRadius: '999px', border: '1px solid var(--cv-line-soft)' }}>
       <div style={{ position: 'relative', width: '10px', height: '10px' }}>
-        <div style={{ position: 'absolute', width: '100%', height: '100%', background: 'var(--success)', borderRadius: '50%', zIndex: 2 }} />
-        <div className="pulse-ring" style={{ position: 'absolute', width: '100%', height: '100%', background: 'var(--success)', borderRadius: '50%', animation: 'ripple 2s infinite' }} />
+        <div style={{ position: 'absolute', width: '100%', height: '100%', background: 'var(--cv-success-700)', borderRadius: '50%', zIndex: 2 }} />
+        <div className="pulse-ring" style={{ position: 'absolute', width: '100%', height: '100%', background: 'var(--cv-success-700)', borderRadius: '50%', animation: 'ripple 2s infinite' }} />
       </div>
-      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--success)', letterSpacing: '0.05em' }}>VERIFICATION ACTIVE</span>
+      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--cv-success-700)', letterSpacing: '0.05em' }}>VERIFICATION ACTIVE</span>
       <style>{`
         @keyframes ripple {
           0% { transform: scale(1); opacity: 0.6; }
@@ -83,8 +83,8 @@ function VoterTurnoutChart() {
         {/* Gradients */}
         <defs>
           <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--cv-brand-700)" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="var(--cv-brand-700)" stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -96,10 +96,10 @@ function VoterTurnoutChart() {
               x2={width - padding} 
               y1={getY(v)} 
               y2={getY(v)} 
-              stroke="var(--line-soft)" 
+              stroke="var(--cv-line-soft)" 
               strokeDasharray="4 4" 
             />
-            <text x={padding - 10} y={getY(v) + 4} textAnchor="end" fontSize="12" fill="var(--ink-soft)">{v}%</text>
+            <text x={padding - 10} y={getY(v) + 4} textAnchor="end" fontSize="12" fill="var(--cv-ink-soft)">{v}%</text>
           </g>
         ))}
 
@@ -107,7 +107,7 @@ function VoterTurnoutChart() {
         <path d={areaPath} fill="url(#areaGradient)" />
         
         {/* Line */}
-        <path d={linePath} fill="none" stroke="var(--brand)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={linePath} fill="none" stroke="var(--cv-brand-700)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
 
         {/* Points & Interactive Zones */}
         {TURNOUT_DATA.map((d, i) => (
@@ -121,8 +121,8 @@ function VoterTurnoutChart() {
               cx={getX(i)} 
               cy={getY(d.value)} 
               r={hoveredIndex === i ? 6 : 4} 
-              fill={hoveredIndex === i ? 'var(--brand)' : 'var(--surface-1)'} 
-              stroke="var(--brand)" 
+              fill={hoveredIndex === i ? 'var(--cv-brand-700)' : 'var(--cv-surface-1)'} 
+              stroke="var(--cv-brand-700)" 
               strokeWidth="2" 
               style={{ transition: 'all 0.2s ease' }}
             />
@@ -135,15 +135,15 @@ function VoterTurnoutChart() {
               fill="transparent" 
             />
             
-            <text x={getX(i)} y={height - padding + 20} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{d.year}</text>
+            <text x={getX(i)} y={height - padding + 20} textAnchor="middle" fontSize="11" fill="var(--cv-ink-soft)">{d.year}</text>
           </g>
         ))}
 
         {/* Tooltip Overlay */}
         {hoveredIndex !== null && (
           <g transform={`translate(${getX(hoveredIndex)}, ${getY(TURNOUT_DATA[hoveredIndex].value)})`}>
-            <rect x="-35" y="-45" width="70" height="35" rx="6" fill="var(--surface-1)" stroke="var(--line-strong)" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.1))" />
-            <text y="-23" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--ink)">{TURNOUT_DATA[hoveredIndex].value}%</text>
+            <rect x="-35" y="-45" width="70" height="35" rx="6" fill="var(--cv-surface-1)" stroke="var(--cv-line-strong)" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.1))" />
+            <text y="-23" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--cv-ink)">{TURNOUT_DATA[hoveredIndex].value}%</text>
           </g>
         )}
       </svg>
@@ -193,7 +193,7 @@ function DepartmentDonut() {
               key={slice.name}
               d={slice.pathData}
               fill={slice.color}
-              stroke="var(--surface-1)"
+              stroke="var(--cv-surface-1)"
               strokeWidth="0.02"
               onMouseEnter={() => setHoveredIndex(slice.index)}
               onMouseLeave={() => setHoveredIndex(null)}
@@ -207,11 +207,11 @@ function DepartmentDonut() {
             />
           ))}
           {/* Inner Circle to make it a Donut */}
-          <circle cx="0" cy="0" r="0.65" fill="var(--surface-1)" />
+          <circle cx="0" cy="0" r="0.65" fill="var(--cv-surface-1)" />
         </svg>
         <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
            <div style={{ textAlign: 'center' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--ink-soft)', fontWeight: 600 }}>TOTAL</span>
+              <span style={{ fontSize: '0.8rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>TOTAL</span>
               <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>100%</div>
            </div>
         </div>
@@ -232,7 +232,7 @@ function DepartmentDonut() {
             >
               <div style={{ width: '12px', height: '12px', borderRadius: '4px', background: d.color }} />
               <span style={{ fontSize: '0.9rem', flex: 1, fontWeight: 500 }}>{d.name}</span>
-              <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-soft)' }}>
+              <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--cv-ink-soft)' }}>
                 <AnimatedCounter value={d.value} suffix="%" />
               </span>
             </motion.article>
@@ -248,13 +248,7 @@ function DepartmentDonut() {
  */
 export default function DemoPage() {
   const navigate = useNavigate()
-  const [theme, setTheme] = useState(() => localStorage.getItem('campusvote-theme') || 'light')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('campusvote-theme', theme)
-  }, [theme])
 
   return (
     <section className="portal-page portal-page--demo" style={{ maxWidth: '1200px', margin: '0 auto', gap: '32px' }}>
@@ -284,19 +278,7 @@ export default function DemoPage() {
 
         <div className={`public-topbar__actions ${isMobileMenuOpen ? 'is-open' : ''}`}>
           <div className="public-topbar__main-actions">
-            <button
-              type="button"
-              className="utility-toggle"
-              aria-label="Toggle theme"
-              onClick={() => {
-                setTheme((current) => (current === 'light' ? 'dark' : 'light'));
-                setIsMobileMenuOpen(false);
-              }}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '40px', height: '40px', padding: 0, borderRadius: '12px' }}
-            >
-              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-            </button>
-            <div className="v-divider" style={{ width: '1px', height: '20px', background: 'var(--line-soft)', margin: '0 4px' }} />
+
             <button type="button" className="utility-link utility-link--button" onClick={() => { navigate('/login'); setIsMobileMenuOpen(false); }}>
               Sign in
             </button>
@@ -327,7 +309,7 @@ export default function DemoPage() {
                <div style={{ fontSize: '2rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>
                  <AnimatedCounter value={18402} />
                </div>
-               <div style={{ fontSize: '0.85rem', color: 'var(--success)', fontWeight: 600 }}>+12% vs last year</div>
+               <div style={{ fontSize: '0.85rem', color: 'var(--cv-success-700)', fontWeight: 600 }}>+12% vs last year</div>
                <div style={{ position: 'absolute', bottom: '-10px', right: '-10px', opacity: 0.1, transform: 'scale(1.5)' }}>
                  <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                </div>
@@ -339,18 +321,18 @@ export default function DemoPage() {
                <div style={{ fontSize: '2rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>
                  <AnimatedCounter value={100} suffix="/100" />
                </div>
-               <div style={{ fontSize: '0.85rem', color: 'var(--ink-soft)', fontWeight: 600 }}>Zero anomalies detected</div>
+               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>Zero anomalies detected</div>
             </motion.div>
          </StaggerItem>
          <StaggerItem>
             <motion.div whileHover={{ y: -4 }} className="surface-card surface-card--stat" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '140px' }}>
                <span className="section-kicker">Avg. Voting Time</span>
                <div style={{ fontSize: '2rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>1m 42s</div>
-               <div style={{ fontSize: '0.85rem', color: 'var(--ink-soft)', fontWeight: 600 }}>Optimized throughput</div>
+               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>Optimized throughput</div>
             </motion.div>
          </StaggerItem>
          <StaggerItem>
-            <motion.div whileHover={{ y: -4 }} className="surface-card surface-card--stat" style={{ padding: '20px 24px', background: 'var(--brand)', color: 'white', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '140px' }}>
+            <motion.div whileHover={{ y: -4 }} className="surface-card surface-card--stat" style={{ padding: '20px 24px', background: 'var(--cv-brand-700)', color: 'white', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '140px' }}>
                <span className="section-kicker" style={{ color: 'rgba(255,255,255,0.7)' }}>Platform Status</span>
                <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>SLA Tier 1</div>
                <div style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>99.9% Uptime Verified</div>
@@ -363,7 +345,7 @@ export default function DemoPage() {
         <div className="surface-card" style={{ padding: '32px', minHeight: '400px' }}>
           <div style={{ marginBottom: '24px' }}>
              <h3 style={{ margin: 0, fontSize: '1.25rem' }}>Turnout Trend</h3>
-             <p style={{ margin: '4px 0', color: 'var(--ink-soft)', fontSize: '0.9rem' }}>Annual student council participation (2015 - 2025)</p>
+             <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)', fontSize: '0.9rem' }}>Annual student council participation (2015 - 2025)</p>
           </div>
           <VoterTurnoutChart />
         </div>
@@ -371,7 +353,7 @@ export default function DemoPage() {
         <div className="surface-card" style={{ padding: '32px', minHeight: '400px' }}>
           <div style={{ marginBottom: '24px' }}>
              <h3 style={{ margin: 0, fontSize: '1.25rem' }}>Participation by Department</h3>
-             <p style={{ margin: '4px 0', color: 'var(--ink-soft)', fontSize: '0.9rem' }}>Current election contribution mix</p>
+             <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)', fontSize: '0.9rem' }}>Current election contribution mix</p>
           </div>
           <DepartmentDonut />
         </div>
@@ -380,11 +362,11 @@ export default function DemoPage() {
 
 
       {/* Interactive Audit Section */}
-      <div className="surface-card" style={{ padding: '32px', backgroundImage: 'radial-gradient(circle at top right, var(--surface-2), var(--surface-1))' }}>
+      <div className="surface-card" style={{ padding: '32px', backgroundImage: 'radial-gradient(circle at top right, var(--cv-surface-2), var(--cv-surface-1))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
            <div>
               <h2 style={{ margin: 0 }}>System Audit Proof</h2>
-              <p style={{ margin: '4px 0', color: 'var(--ink-soft)' }}>Cryptographic anchoring logs for the 2025 election cycle</p>
+              <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)' }}>Cryptographic anchoring logs for the 2025 election cycle</p>
            </div>
            <button className="button button--ghost button--inline" onClick={() => {
               const auditData = `CampusVote Audit Report\n========================\nElection: Student Council 2025\nTotal Votes: 18,402\nIntegrity Score: 100/100\nAnomalies Detected: 0\n\nGenesis Block: 0x4f...882a [09:00:01]\n10k Milestone: 0xf1...99bc [12:45:12]\nPolls Closed: EID CV-2025-U01 [18:00:00]\n\nAll hashes anchored to institutional blockchain.\nZero-knowledge identity gate applied.`
@@ -400,25 +382,25 @@ export default function DemoPage() {
            </button>
         </div>
         
-        <div style={{ background: 'var(--surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--line-soft)', position: 'relative' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: 'monospace', fontSize: '0.9rem', color: 'var(--ink-soft)' }}>
-             <article style={{ display: 'flex', gap: '16px', background: 'var(--surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--line-soft)' }}>
-                <span style={{ color: 'var(--success)', fontWeight: 700 }}>[09:00:01]</span>
-                <span style={{ color: 'var(--ink)' }}>GENESIS_BLOCK_ANCHORED</span>
+        <div style={{ background: 'var(--cv-surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--cv-line-soft)', position: 'relative' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: 'monospace', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
+             <article style={{ display: 'flex', gap: '16px', background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
+                <span style={{ color: 'var(--cv-success-700)', fontWeight: 700 }}>[09:00:01]</span>
+                <span style={{ color: 'var(--cv-ink)' }}>GENESIS_BLOCK_ANCHORED</span>
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>0x4f...882a</span>
              </article>
-             <article style={{ display: 'flex', gap: '16px', background: 'var(--surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--line-soft)' }}>
-                <span style={{ color: 'var(--brand)', fontWeight: 700 }}>[12:45:12]</span>
-                <span style={{ color: 'var(--ink)' }}>10k_VOTES_MILESTONE_VERIFIED</span>
+             <article style={{ display: 'flex', gap: '16px', background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
+                <span style={{ color: 'var(--cv-brand-700)', fontWeight: 700 }}>[12:45:12]</span>
+                <span style={{ color: 'var(--cv-ink)' }}>10k_VOTES_MILESTONE_VERIFIED</span>
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>Hash: 0xf1...99bc</span>
              </article>
-             <article style={{ display: 'flex', gap: '16px', background: 'var(--surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--line-soft)' }}>
-                <span style={{ color: 'var(--accent)', fontWeight: 700 }}>[18:00:00]</span>
-                <span style={{ color: 'var(--ink)' }}>POLLS_CLOSED_TAMPER_SEAL_APPLIED</span>
+             <article style={{ display: 'flex', gap: '16px', background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
+                <span style={{ color: 'var(--cv-accent)', fontWeight: 700 }}>[18:00:00]</span>
+                <span style={{ color: 'var(--cv-ink)' }}>POLLS_CLOSED_TAMPER_SEAL_APPLIED</span>
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>EID: CV-2025-U01</span>
              </article>
           </div>
-          <div style={{ marginTop: '24px', padding: '16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '12px', borderLeft: '4px solid var(--brand)', fontSize: '0.85rem' }}>
+          <div style={{ marginTop: '24px', padding: '16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '12px', borderLeft: '4px solid var(--cv-brand-700)', fontSize: '0.85rem' }}>
              <strong>Platform Auditor Note:</strong> All hashes listed are anchored to the institutional blockchain. Individual votes are detached from student IDs using a zero-knowledge identity gate.
           </div>
         </div>
@@ -428,46 +410,46 @@ export default function DemoPage() {
       <div className="surface-card" style={{ padding: '32px' }}>
         <div style={{ marginBottom: '24px' }}>
           <h2 style={{ margin: 0 }}>What the Platform Looks Like</h2>
-          <p style={{ margin: '4px 0', color: 'var(--ink-soft)' }}>Interactive previews of the admin and voter interfaces</p>
+          <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)' }}>Interactive previews of the admin and voter interfaces</p>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-          <div style={{ background: 'var(--surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--line-soft)' }}>
+          <div style={{ background: 'var(--cv-surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--cv-line-soft)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
-              <BarChart3 size={16} style={{ color: 'var(--brand)' }} />
-              <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Admin Console</span>
+              <BarChart3 size={16} style={{ color: 'var(--cv-brand-700)' }} />
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--cv-ink-soft)' }}>Admin Console</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--surface-1)', borderRadius: '10px', border: '1px solid var(--line-soft)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--cv-surface-1)', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
                 <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Student Council 2025</span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--success)', fontWeight: 700 }}>● Live</span>
+                <span style={{ fontSize: '0.8rem', color: 'var(--cv-success-700)', fontWeight: 700 }}>● Live</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--surface-1)', borderRadius: '10px', border: '1px solid var(--line-soft)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--cv-surface-1)', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
                 <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Department Rep Q1</span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--ink-soft)', fontWeight: 700 }}>● Closed</span>
+                <span style={{ fontSize: '0.8rem', color: 'var(--cv-ink-soft)', fontWeight: 700 }}>● Closed</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--surface-1)', borderRadius: '10px', border: '1px solid var(--line-soft)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--cv-surface-1)', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
                 <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Faculty Board Q2</span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--accent)', fontWeight: 700 }}>● Scheduled</span>
+                <span style={{ fontSize: '0.8rem', color: 'var(--cv-accent)', fontWeight: 700 }}>● Scheduled</span>
               </div>
             </div>
           </div>
-          <div style={{ background: 'var(--surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--line-soft)' }}>
+          <div style={{ background: 'var(--cv-surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--cv-line-soft)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
-              <Shield size={16} style={{ color: 'var(--brand)' }} />
-              <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Voter Ballot View</span>
+              <Shield size={16} style={{ color: 'var(--cv-brand-700)' }} />
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--cv-ink-soft)' }}>Voter Ballot View</span>
             </div>
             <div style={{ textAlign: 'center', padding: '20px 0' }}>
-              <Fingerprint size={40} style={{ color: 'var(--brand)', marginBottom: '12px' }} />
+              <Fingerprint size={40} style={{ color: 'var(--cv-brand-700)', marginBottom: '12px' }} />
               <h4 style={{ margin: '0 0 8px' }}>Identity Verified ✓</h4>
-              <p style={{ fontSize: '0.85rem', color: 'var(--ink-soft)' }}>You are eligible to vote in 1 active election</p>
+              <p style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)' }}>You are eligible to vote in 1 active election</p>
             </div>
-            <div style={{ padding: '16px', background: 'var(--surface-1)', borderRadius: '12px', border: '1px solid var(--line-soft)', marginTop: '12px' }}>
+            <div style={{ padding: '16px', background: 'var(--cv-surface-1)', borderRadius: '12px', border: '1px solid var(--cv-line-soft)', marginTop: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Student Council 2025</span>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--ink-soft)', margin: '4px 0 0' }}>3 candidates • Closes 6:00 PM</p>
+                  <p style={{ fontSize: '0.75rem', color: 'var(--cv-ink-soft)', margin: '4px 0 0' }}>3 candidates • Closes 6:00 PM</p>
                 </div>
-                <div style={{ padding: '8px 16px', background: 'var(--brand)', color: 'white', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 700 }}>Cast Vote →</div>
+                <div style={{ padding: '8px 16px', background: 'var(--cv-brand-700)', color: 'white', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 700 }}>Cast Vote →</div>
               </div>
             </div>
           </div>
@@ -478,7 +460,7 @@ export default function DemoPage() {
       <footer style={{ textAlign: 'center', padding: '40px 0' }}>
          <div style={{ marginBottom: '32px' }}>
             <h2>Ready to see how it works for your campus?</h2>
-            <p style={{ color: 'var(--ink-soft)' }}>Join 12+ leading universities using CampusVote for secure student governance.</p>
+            <p style={{ color: 'var(--cv-ink-soft)' }}>Join 12+ leading universities using CampusVote for secure student governance.</p>
          </div>
          <div style={{ display: 'flex', justifyContent: 'center', gap: '16px' }}>
             <button className="button button--primary" style={{ padding: '16px 32px', fontSize: '1.1rem' }} onClick={() => navigate('/login')}>

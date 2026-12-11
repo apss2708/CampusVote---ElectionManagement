@@ -105,7 +105,7 @@ export default function SignupPage() {
             animate={{ scale: 1 }}
             transition={{ type: 'spring', stiffness: 200, damping: 15, delay: 0.2 }}
             style={{ 
-              width: '72px', height: '72px', borderRadius: '50%', background: 'var(--brand)', 
+              width: '72px', height: '72px', borderRadius: '50%', background: 'var(--cv-brand-700)', 
               color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: '28px', margin: '0 auto 24px', boxShadow: '0 8px 24px rgba(26, 92, 58, 0.3)'
             }}
@@ -113,12 +113,12 @@ export default function SignupPage() {
             ✓
           </motion.div>
           <h2 style={{ marginBottom: '8px' }}>Registration Complete!</h2>
-          <p style={{ color: 'var(--ink-soft)', fontSize: '1rem', marginBottom: '24px' }}>
+          <p style={{ color: 'var(--cv-ink-soft)', fontSize: '1rem', marginBottom: '24px' }}>
             Your voter registration for <strong>{form.fullName}</strong> has been submitted successfully.
           </p>
           {voterId && (
-            <div style={{ padding: '12px 20px', background: 'var(--surface-2)', borderRadius: '10px', display: 'inline-block', marginBottom: '24px', border: '1px solid var(--line-soft)' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--ink-soft)', display: 'block' }}>Your Voter ID</span>
+            <div style={{ padding: '12px 20px', background: 'var(--cv-surface-2)', borderRadius: '10px', display: 'inline-block', marginBottom: '24px', border: '1px solid var(--cv-line-soft)' }}>
+              <span style={{ fontSize: '0.8rem', color: 'var(--cv-ink-soft)', display: 'block' }}>Your Voter ID</span>
               <strong style={{ fontSize: '1.1rem', letterSpacing: '0.05em' }}>{voterId}</strong>
             </div>
           )}
@@ -147,7 +147,7 @@ export default function SignupPage() {
         <button 
           type="button" 
           onClick={() => navigate(currentStep === 0 ? '/login' : undefined)}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--ink-soft)', fontSize: '0.9rem', padding: '8px 0' }}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--cv-ink-soft)', fontSize: '0.9rem', padding: '8px 0' }}
         >
           <ArrowLeft size={16} />
           {currentStep === 0 ? 'Back to Login' : ''}
@@ -160,7 +160,7 @@ export default function SignupPage() {
           Step {currentStep + 1} of {STEPS.length} — {STEPS[currentStep].label}
         </p>
         <h1 style={{ textAlign: 'center' }}>{STEPS[currentStep].label}</h1>
-        <p style={{ color: 'var(--ink-soft)', fontSize: '1.05rem', textAlign: 'center' }}>{STEPS[currentStep].description}</p>
+        <p style={{ color: 'var(--cv-ink-soft)', fontSize: '1.05rem', textAlign: 'center' }}>{STEPS[currentStep].description}</p>
       </FadeInUp>
 
       <motion.div 
@@ -179,7 +179,7 @@ export default function SignupPage() {
                 transition={{ duration: 0.3 }}
                 style={{ 
                   position: 'absolute', top: 0, left: 0, height: '100%', 
-                  background: 'var(--brand)', 
+                  background: 'var(--cv-brand-700)', 
                   boxShadow: '0 0 8px rgba(79, 70, 229, 0.4)'
                 }} 
               />
@@ -189,7 +189,7 @@ export default function SignupPage() {
         {/* Step labels under progress */}
         <div style={{ display: 'flex', gap: '4px', marginBottom: '32px' }}>
           {STEPS.map((step, i) => (
-            <div key={i} style={{ flex: 1, textAlign: 'center', fontSize: '0.65rem', color: i <= currentStep ? 'var(--brand)' : 'var(--ink-soft)', fontWeight: i === currentStep ? 700 : 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <div key={i} style={{ flex: 1, textAlign: 'center', fontSize: '0.65rem', color: i <= currentStep ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)', fontWeight: i === currentStep ? 700 : 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               {step.label}
             </div>
           ))}
@@ -281,7 +281,7 @@ export default function SignupPage() {
                 />
               </div>
               {form.confirmPassword && form.password !== form.confirmPassword && (
-                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: 'var(--brand)', fontSize: '0.85rem', marginTop: '12px', fontWeight: 500 }}>
+                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: 'var(--cv-brand-700)', fontSize: '0.85rem', marginTop: '12px', fontWeight: 500 }}>
                   Passwords do not match
                 </motion.p>
               )}
@@ -296,7 +296,7 @@ export default function SignupPage() {
               exit={{ opacity: 0, x: -20 }}
               className="step-content"
             >
-              <p style={{ color: 'var(--ink-soft)', fontSize: '0.95rem', marginBottom: '24px', lineHeight: 1.6 }}>
+              <p style={{ color: 'var(--cv-ink-soft)', fontSize: '0.95rem', marginBottom: '24px', lineHeight: 1.6 }}>
                 Please provide your Aadhaar number to verify your identity for the election roll.
               </p>
               <div className="field-group">
@@ -308,7 +308,7 @@ export default function SignupPage() {
                   style={{ padding: '16px 20px', borderRadius: '12px', fontSize: '1.1rem', letterSpacing: '0.1em' }}
                 />
               </div>
-              <div style={{ marginTop: '16px', padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--ink-soft)', borderLeft: '3px solid var(--brand)' }}>
+              <div style={{ marginTop: '16px', padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', borderLeft: '3px solid var(--cv-brand-700)' }}>
                 <strong>Demo mode</strong> — No real data is stored or verified. Use{' '}
                 <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 700 }} onClick={() => setForm({...form, aadharNumber: '0000 0000 0000'})}>
                   0000 0000 0000
@@ -354,7 +354,7 @@ export default function SignupPage() {
       </motion.div>
 
       {/* Security reassurance */}
-      <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--ink-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+      <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
         <Shield size={14} />
         <span>Your data is encrypted end-to-end &bull; DPDP Act compliant</span>
       </div>

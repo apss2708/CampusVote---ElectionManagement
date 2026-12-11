@@ -5,6 +5,7 @@ import { castVote as submitVote, getVoterStatus, raiseSOS } from '../api/votes.j
 import { consumeBallotToken } from '../api/ballots.js'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FadeInUp, StaggerContainer, StaggerItem, AnimatedButton } from './AnimationWrapper'
+import { SkeletonCard, SkeletonText, SkeletonStat, EmptyState } from './SkeletonLoading'
 const LOCALES = [
   { code: 'en', lang: 'en-IN', label: 'EN', name: 'English' },
   { code: 'hi', lang: 'hi-IN', label: 'हि', name: 'Hindi' },
@@ -261,7 +262,7 @@ function createDemoReceipt(candidate) {
 
 function Fingerprint() {
   return (
-    <svg className="terminal-fingerprint" viewBox="0 0 80 96" fill="none">
+    <svg className="cv-voter-fingerprint" viewBox="0 0 80 96" fill="none">
       <path d="M40 6C24 6 11 18.5 11 34c0 7.5 2.8 14.4 7.4 19.8" />
       <path d="M40 6C56 6 69 18.5 69 34c0 7.5-2.8 14.4-7.4 19.8" />
       <path d="M19 56c-3.8-5.8-6-12.8-6-20C13 21.2 25.3 10 40 10s27 11.2 27 26c0 7.2-2.2 14.2-6 20" />
@@ -584,33 +585,33 @@ export default function VoterUI() {
   const currentText = (key) => text(locale, key)
 
   return (
-    <div className={`terminal-page${a11y.largeText ? ' terminal-large-text' : ''}${a11y.highContrast ? ' terminal-high-contrast' : ''}`}>
+    <div className={`cv-voter-page${a11y.largeText ? ' cv-voter-large-text' : ''}${a11y.highContrast ? ' cv-voter-high-contrast' : ''}`}>
       <style>{styles}</style>
 
-      <header className="terminal-topbar">
+      <header className="cv-voter-topbar">
         <div>
-          <div className="terminal-kicker">CampusVote Terminal</div>
-          <h1 className="terminal-title">Voter Portal</h1>
+          <div className="cv-voter-kicker">CampusVote Terminal</div>
+          <h1 className="cv-voter-title">Voter Portal</h1>
         </div>
-        <div className="terminal-locales">
+        <div className="cv-voter-locales">
           {LOCALES.map((entry) => (
             <button
               key={entry.code}
               type="button"
-              className={`terminal-locale${locale === entry.code ? ' active' : ''}`}
+              className={`cv-voter-locale${locale === entry.code ? ' active' : ''}`}
               onClick={() => setLocale(entry.code)}
             >
               {entry.label}
             </button>
           ))}
         </div>
-        <div className="terminal-locales" style={{ gap: '8px' }}>
-          <button type="button" className="terminal-locale" onClick={() => setA11y((v) => ({ ...v, largeText: !v.largeText }))}>A+</button>
-          <button type="button" className="terminal-locale" onClick={() => setA11y((v) => ({ ...v, highContrast: !v.highContrast }))}>Contrast</button>
-          <button type="button" className={`terminal-locale${a11y.voice ? ' active' : ''}`} onClick={() => setA11y((v) => ({ ...v, voice: !v.voice }))}>Voice</button>
+        <div className="cv-voter-locales" style={{ gap: '8px' }}>
+          <button type="button" className="cv-voter-locale" onClick={() => setA11y((v) => ({ ...v, largeText: !v.largeText }))}>A+</button>
+          <button type="button" className="cv-voter-locale" onClick={() => setA11y((v) => ({ ...v, highContrast: !v.highContrast }))}>Contrast</button>
+          <button type="button" className={`cv-voter-locale${a11y.voice ? ' active' : ''}`} onClick={() => setA11y((v) => ({ ...v, voice: !v.voice }))}>Voice</button>
           <button
             type="button"
-            className="terminal-locale"
+            className="cv-voter-locale"
             onClick={async () => {
               try {
                 await raiseSOS({
@@ -631,20 +632,20 @@ export default function VoterUI() {
         </div>
       </header>
 
-      <div className="terminal-progressbar">
+      <div className="cv-voter-progressbar">
         {['Welcome', 'Verify', 'Identity', 'Select', 'Review', 'Receipt'].map((label, index) => (
-          <div key={index + 1} className="terminal-progress-step">
+          <div key={index + 1} className="cv-voter-progress-step">
             <span
-              className={`terminal-progressdot${index + 1 === stepIndex ? ' current' : ''}${index + 1 < stepIndex ? ' done' : ''}`}
+              className={`cv-voter-progressdot${index + 1 === stepIndex ? ' current' : ''}${index + 1 < stepIndex ? ' done' : ''}`}
             />
-            <span className={`terminal-progresslabel${index + 1 === stepIndex ? ' current' : ''}`}>{label}</span>
+            <span className={`cv-voter-progresslabel${index + 1 === stepIndex ? ' current' : ''}`}>{label}</span>
           </div>
         ))}
       </div>
 
-      <main className="terminal-content">
-        {state.error ? <div className="terminal-alert error">{state.error}</div> : null}
-        {state.note ? <div className="terminal-alert">{state.note}</div> : null}
+      <main className="cv-voter-content">
+        {state.error ? <div className="cv-voter-alert error">{state.error}</div> : null}
+        {state.note ? <div className="cv-voter-alert">{state.note}</div> : null}
 
         <AnimatePresence mode="wait">
         {state.step === 'welcome' && (
@@ -654,31 +655,31 @@ export default function VoterUI() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.35, ease: "easeOut" }}
-            className="terminal-stage center"
+            className="cv-voter-stage center"
           >
-            <FadeInUp className="terminal-hero">
+            <FadeInUp className="cv-voter-hero">
               <motion.div 
                 animate={{ scale: [1, 1.05, 1], rotate: [0, 2, -2, 0] }}
                 transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
-                className="terminal-fingerprint-shell idle"
+                className="cv-voter-fingerprint-shell idle"
               >
                 <Fingerprint />
               </motion.div>
               <h2 style={{ fontSize: '2.2rem', fontWeight: 800 }}>{currentText('welcome')}</h2>
               <p style={{ maxWidth: '540px', fontSize: '1.1rem', lineHeight: 1.6 }}>{currentText('intro')}</p>
-              <p className="terminal-subtle" style={{ marginTop: '8px' }}>
+              <p className="cv-voter-subtle" style={{ marginTop: '8px' }}>
                 Estimated wait time: {Math.max(1, (offlineQueue.length + 1) * 2)} minutes
                 {offlineQueue.length > 0 ? ` | Offline sync queue: ${offlineQueue.length}` : ''}
               </p>
               
-              <div className="terminal-consent" style={{ 
+              <div className="cv-voter-consent" style={{ 
                 marginTop: 'var(--space-7)', 
                 marginBottom: 'var(--space-2)', 
                 textAlign: 'left', 
                 background: 'var(--glass-bg)', 
                 backdropFilter: 'blur(10px)',
                 padding: 'var(--space-6)', 
-                borderRadius: 'var(--radius-panel)', 
+                borderRadius: 'var(--cv-radius-panel)', 
                 border: '1px solid rgba(79, 70, 229, 0.12)',
                 boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.05)'
               }}>
@@ -695,9 +696,9 @@ export default function VoterUI() {
                       }
                     }} 
                   />
-                  <span id="voter-consent-text" style={{ fontSize: '0.9rem', color: 'var(--ink-soft)', lineHeight: 1.6 }}>
-                    <strong style={{ color: 'var(--ink)', display: 'block', marginBottom: '6px', fontSize: '1rem' }}>Data Privacy Consent</strong>
-                    I explicitly consent to the ephemeral acquisition and cryptographic hashing of my biometric data for identity verification. No raw biometric templates will be persistently stored or transmitted. <a href="/privacy" target="_blank" style={{ color: 'var(--brand)', textDecoration: 'underline', fontWeight: 600 }}>View full policy</a>
+                  <span id="voter-consent-text" style={{ fontSize: '0.9rem', color: 'var(--cv-ink-soft)', lineHeight: 1.6 }}>
+                    <strong style={{ color: 'var(--cv-ink)', display: 'block', marginBottom: '6px', fontSize: '1rem' }}>Data Privacy Consent</strong>
+                    I explicitly consent to the ephemeral acquisition and cryptographic hashing of my biometric data for identity verification. No raw biometric templates will be persistently stored or transmitted. <a href="/privacy" target="_blank" style={{ color: 'var(--cv-brand-700)', textDecoration: 'underline', fontWeight: 600 }}>View full policy</a>
                   </span>
                 </label>
               </div>
@@ -712,45 +713,54 @@ export default function VoterUI() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 1.05 }}
             transition={{ duration: 0.4, ease: "easeOut" }}
-            className="terminal-stage center"
+            className="cv-voter-stage center"
           >
-            <div className="terminal-fingerprint-shell">
+            <div className="cv-voter-fingerprint-shell">
               <Fingerprint />
               <motion.div 
                 animate={{ top: ['-20%', '120%', '-20%'] }}
                 transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
-                className="scan-line" 
+                className="cv-voter-scan-line" 
               />
             </div>
             <div
-              className="terminal-status"
+              className="cv-voter-status"
               style={{ fontSize: '1.2rem', marginTop: '24px' }}
               role="status"
               aria-live="polite"
               aria-busy={loading}
             >
-              <motion.span 
-                animate={{ opacity: [1, 0.4, 1] }} 
-                transition={{ duration: 1, repeat: Infinity }}
-                className="dot" 
-              />
-              {loading ? currentText('scanning') : (state.error ? 'Verification Interrupted' : currentText('start'))}
+              {loading ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'center' }}>
+                  <div style={{ width: '16px', height: '16px', borderRadius: '50%', border: '3px solid var(--cv-line-soft)', borderTopColor: 'var(--cv-brand-700)', animation: 'spin 1s linear infinite' }} />
+                  <span>{currentText('scanning')}</span>
+                </div>
+              ) : (
+                <>
+                  <motion.span 
+                    animate={{ opacity: [1, 0.4, 1] }} 
+                    transition={{ duration: 1, repeat: Infinity }}
+                    className="dot" 
+                  />
+                  {state.error ? 'Verification Interrupted' : currentText('start')}
+                </>
+              )}
             </div>
-            <p className="terminal-subtle" style={{ fontSize: '1rem', maxWidth: '400px', margin: '0 auto' }}>
+            <p className="cv-voter-subtle" style={{ fontSize: '1rem', maxWidth: '400px', margin: '0 auto' }}>
               {state.error ? 'The system encountered an error communicating with the institutional identity server.' : currentText('scanHint')}
             </p>
             {state.error && (
               <div role="alert" style={{ marginTop: '24px', display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <AnimatedButton
                   type="button" 
-                  className="terminal-primary"
+                  className="cv-voter-primary"
                   onClick={() => setState(c => ({ ...c, error: null, note: null }))}
                 >
                   {currentText('retry')} ({scanAttempts}/3)
                 </AnimatedButton>
                 <AnimatedButton
                   type="button"
-                  className="terminal-secondary"
+                  className="cv-voter-secondary"
                   onClick={() => {
                     setState((c) => ({
                       ...c,
@@ -773,9 +783,9 @@ export default function VoterUI() {
                 />
                 <AnimatedButton
                   type="button"
-                  className="terminal-secondary"
+                  className="cv-voter-secondary"
                   onClick={() => {
-                    if (manualOverrideCode === (import.meta.env.VITE_OFFICER_OVERRIDE_CODE || '1234')) {
+                    if (manualOverrideCode === import.meta.env.VITE_OFFICER_OVERRIDE_CODE) {
                       setState((c) => ({
                         ...c,
                         voter: normalizeVoter({ ...getStoredVoter(), fullName: getStoredVoter()?.fullName || 'Manual Override Voter' }),
@@ -801,23 +811,23 @@ export default function VoterUI() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="terminal-stage center"
+            className="cv-voter-stage center"
           >
             <motion.div 
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", stiffness: 260, damping: 20 }}
-              className="terminal-check"
+              className="cv-voter-check"
             >✓</motion.div>
-            <div className="terminal-kicker" style={{ marginTop: '24px' }}>{currentText('verified')}</div>
+            <div className="cv-voter-kicker" style={{ marginTop: '24px' }}>{currentText('verified')}</div>
             <h2 style={{ fontSize: '2.5rem', fontWeight: 800 }}>{state.voter?.fullName}</h2>
             <p style={{ fontSize: '1.1rem', opacity: 0.8 }}>{state.voter?.districtId}</p>
             {state.voter?.hasVoted ? (
-              <FadeInUp className="terminal-alert error">You have already cast a ballot in this election.</FadeInUp>
+              <FadeInUp className="cv-voter-alert error">You have already cast a ballot in this election.</FadeInUp>
             ) : (
               <AnimatedButton
                 type="button"
-                className="terminal-primary"
+                className="cv-voter-primary"
                 style={{ marginTop: '32px', minWidth: '220px', fontSize: '1.1rem', padding: '18px 32px' }}
                 onClick={() => setState((current) => ({ ...current, step: 'select' }))}
               >
@@ -833,39 +843,39 @@ export default function VoterUI() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="terminal-stage"
+            className="cv-voter-stage"
           >
-            <div className="terminal-stagehead">
+            <div className="cv-voter-stagehead">
               <div>
-                <div className="terminal-kicker">{currentText('choose')}</div>
+                <div className="cv-voter-kicker">{currentText('choose')}</div>
                 <h2 style={{ fontSize: '2rem' }}>{state.election?.election_name || 'Active election'}</h2>
               </div>
               <AnimatedButton
                 type="button"
-                className="terminal-secondary"
+                className="cv-voter-secondary"
                 onClick={() => setState((current) => ({ ...current, step: 'verified' }))}
               >
                 {currentText('back')}
               </AnimatedButton>
             </div>
 
-            {loading ? <p className="terminal-subtle">{currentText('loadingCandidates')}...</p> : null}
+            {loading ? <p className="cv-voter-subtle">{currentText('loadingCandidates')}...</p> : null}
 
             {!loading && state.candidates.length > 0 && (
-              <FadeInUp className="voter-filters" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
+              <FadeInUp className="cv-voter-filters" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
                 <input 
                   type="text" 
                   placeholder="Search candidate name..." 
-                  className="filter-input"
-                  style={{ flex: 1, minWidth: '260px', padding: '14px 20px', borderRadius: '14px', border: '1px solid rgba(148, 163, 184, 0.2)', background: 'white', fontSize: '1rem', transition: 'box-shadow 0.2s', outline: 'none' }}
-                  onFocus={(e) => e.target.style.boxShadow = '0 0 0 4px rgba(79, 70, 229, 0.1)'}
+                  className="cv-voter-filter-input"
+                  style={{ flex: 1, minWidth: '260px', padding: '14px 20px', borderRadius: '14px', border: '1px solid rgba(100, 116, 139, 0.2)', background: 'white', fontSize: '1rem', transition: 'box-shadow 0.2s', outline: 'none' }}
+                  onFocus={(e) => e.target.style.boxShadow = '0 0 0 4px rgba(30, 58, 138, 0.1)'}
                   onBlur={(e) => e.target.style.boxShadow = 'none'}
                   value={state.searchQuery}
                   onChange={(e) => setState(c => ({ ...c, searchQuery: e.target.value }))}
                 />
                 <select 
-                  className="filter-select"
-                  style={{ padding: '14px 20px', borderRadius: '14px', border: '1px solid rgba(148, 163, 184, 0.2)', background: 'white', fontSize: '1rem', cursor: 'pointer', outline: 'none' }}
+                  className="cv-voter-filter-select"
+                  style={{ padding: '14px 20px', borderRadius: '14px', border: '1px solid rgba(100, 116, 139, 0.2)', background: 'white', fontSize: '1rem', cursor: 'pointer', outline: 'none' }}
                   value={state.filterParty}
                   onChange={(e) => setState(c => ({ ...c, filterParty: e.target.value }))}
                 >
@@ -878,33 +888,33 @@ export default function VoterUI() {
             )}
 
             {!loading && state.candidates.length === 0 ? (
-              <p className="terminal-subtle">{currentText('noCandidates')}</p>
+              <p className="cv-voter-subtle">{currentText('noCandidates')}</p>
             ) : (
-              <StaggerContainer className="candidate-grid">
+              <StaggerContainer className="cv-voter-candidate-grid">
                 {state.candidates
                   .filter(c => state.filterParty === 'All' || c.party === state.filterParty)
                   .filter(c => c.name.toLowerCase().includes(state.searchQuery.toLowerCase()))
                   .map((candidate) => (
                   <StaggerItem 
                     key={candidate.id}
-                    className={`candidate-wrapper${state.selectedCandidate?.id === candidate.id ? ' active' : ''}`}
+                    className={`cv-voter-candidate-wrapper${state.selectedCandidate?.id === candidate.id ? ' active' : ''}`}
                     style={{ position: 'relative' }}
                   >
                     <motion.button
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       type="button"
-                      className={`candidate-card${state.selectedCandidate?.id === candidate.id ? ' active' : ''}`}
+                      className={`cv-voter-candidate-card${state.selectedCandidate?.id === candidate.id ? ' active' : ''}`}
                       style={{ height: '100%', padding: '24px' }}
                       onClick={() => setState((current) => ({ ...current, selectedCandidate: candidate }))}
                     >
-                      <div className="candidate-avatar">
+                      <div className="cv-voter-candidate-avatar">
                         {candidate.photo ? (
                           <img src={candidate.photo} alt={candidate.name} style={{ width: '100%', height: '100%', borderRadius: '16px', objectFit: 'cover' }} />
                         ) : candidate.name.slice(0, 1)}
                       </div>
-                      <div className="candidate-copy">
-                        <span className="candidate-position-badge" style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--brand)', fontWeight: 700, letterSpacing: '0.1em' }}>
+                      <div className="cv-voter-candidate-copy">
+                        <span className="candidate-position-badge" style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--cv-brand-700)', fontWeight: 700, letterSpacing: '0.1em' }}>
                           {candidate.position}
                         </span>
                         <strong style={{ fontSize: '1.2rem', margin: '4px 0' }}>{candidate.name}</strong>
@@ -913,7 +923,7 @@ export default function VoterUI() {
                     </motion.button>
                     <motion.button 
                       whileHover={{ scale: 1.05 }}
-                      className="manifesto-trigger"
+                      className="cv-voter-manifesto-trigger"
                       style={{ 
                         position: 'absolute', 
                         top: '16px', 
@@ -924,7 +934,7 @@ export default function VoterUI() {
                         padding: '8px 14px', 
                         fontSize: '0.75rem', 
                         fontWeight: 700, 
-                        color: 'var(--brand)', 
+                        color: 'var(--cv-brand-700)', 
                         cursor: 'pointer',
                         boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
                       }}
@@ -946,7 +956,7 @@ export default function VoterUI() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="manifesto-overlay" 
+                className="cv-voter-manifesto-overlay" 
                 style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.4)', backdropFilter: 'blur(12px)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}
                 onClick={() => setState(c => ({ ...c, showingManifesto: null }))}
               >
@@ -954,31 +964,31 @@ export default function VoterUI() {
                   initial={{ scale: 0.9, y: 20 }}
                   animate={{ scale: 1, y: 0 }}
                   exit={{ scale: 0.9, y: 20 }}
-                  className="manifesto-modal" 
+                  className="cv-voter-manifesto-modal" 
                   style={{ background: 'white', width: 'min(680px, 100%)', borderRadius: '28px', padding: '40px', boxShadow: '0 30px 60px rgba(0, 0, 0, 0.15)', maxHeight: '85vh', overflowY: 'auto' }}
                   onClick={e => e.stopPropagation()}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
                     <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-                      <div className="candidate-avatar large" style={{ width: '80px', height: '80px', background: 'var(--brand-soft)', color: 'var(--brand)', fontSize: '2rem', borderRadius: '24px' }}>
+                      <div className="cv-voter-candidate-avatar large" style={{ width: '80px', height: '80px', background: 'var(--cv-brand-soft)', color: 'var(--cv-brand-700)', fontSize: '2rem', borderRadius: '24px' }}>
                         {state.showingManifesto.photo ? <img src={state.showingManifesto.photo} style={{ width: '100%', height: '100%', borderRadius: '24px', objectFit: 'cover' }} /> : state.showingManifesto.name.slice(0,1)}
                       </div>
                       <div>
                         <h3 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 800 }}>{state.showingManifesto.name}</h3>
-                        <p style={{ margin: 0, color: 'var(--brand)', fontWeight: 700, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{state.showingManifesto.position} • {state.showingManifesto.party}</p>
+                        <p style={{ margin: 0, color: 'var(--cv-brand-700)', fontWeight: 700, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{state.showingManifesto.position} • {state.showingManifesto.party}</p>
                       </div>
                     </div>
-                    <AnimatedButton onClick={() => setState(c => ({ ...c, showingManifesto: null }))} className="terminal-secondary" style={{ padding: '10px 20px', borderRadius: '12px' }}>Close</AnimatedButton>
+                    <AnimatedButton onClick={() => setState(c => ({ ...c, showingManifesto: null }))} className="cv-voter-secondary" style={{ padding: '10px 20px', borderRadius: '12px' }}>Close</AnimatedButton>
                   </div>
                   
                   <div style={{ marginBottom: '32px' }}>
-                    <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--brand)', letterSpacing: '0.15em', marginBottom: '12px', fontWeight: 800 }}>Biography</h4>
-                    <p style={{ color: 'var(--ink-soft)', lineHeight: 1.8, fontSize: '1.05rem' }}>{state.showingManifesto.biography}</p>
+                    <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--cv-brand-700)', letterSpacing: '0.15em', marginBottom: '12px', fontWeight: 800 }}>Biography</h4>
+                    <p style={{ color: 'var(--cv-ink-soft)', lineHeight: 1.8, fontSize: '1.05rem' }}>{state.showingManifesto.biography}</p>
                   </div>
 
                   <div>
-                    <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--brand)', letterSpacing: '0.15em', marginBottom: '12px', fontWeight: 800 }}>Campaign Manifesto</h4>
-                    <div style={{ background: 'var(--brand-soft)', padding: '28px', borderRadius: '20px', border: '1px solid rgba(79, 70, 229, 0.1)', color: 'var(--ink)', lineHeight: 1.8, fontSize: '1.05rem', whiteSpace: 'pre-wrap' }}>
+                    <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--cv-brand-700)', letterSpacing: '0.15em', marginBottom: '12px', fontWeight: 800 }}>Campaign Manifesto</h4>
+                    <div style={{ background: 'var(--cv-brand-soft)', padding: '28px', borderRadius: '20px', border: '1px solid rgba(79, 70, 229, 0.1)', color: 'var(--cv-ink)', lineHeight: 1.8, fontSize: '1.05rem', whiteSpace: 'pre-wrap' }}>
                       {state.showingManifesto.manifesto}
                     </div>
                   </div>
@@ -987,10 +997,10 @@ export default function VoterUI() {
             )}
             </AnimatePresence>
 
-            <div className="terminal-actions">
+            <div className="cv-voter-actions">
               <AnimatedButton
                 type="button"
-                className="terminal-primary"
+                className="cv-voter-primary"
                 disabled={!state.selectedCandidate}
                 onClick={() => setState((current) => ({ ...current, step: 'confirm' }))}
                 style={{ minWidth: '200px', fontSize: '1.1rem' }}
@@ -1007,19 +1017,19 @@ export default function VoterUI() {
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="terminal-stage center"
+            className="cv-voter-stage center"
           >
             <motion.div 
               whileHover={{ y: -8 }}
-              className="confirm-card"
+              className="cv-voter-confirm-card"
               style={{ padding: '40px', borderRadius: '32px' }}
             >
-              <div className="candidate-avatar large" style={{ width: '100px', height: '100px', fontSize: '2.5rem', borderRadius: '28px' }}>
+              <div className="cv-voter-candidate-avatar large" style={{ width: '100px', height: '100px', fontSize: '2.5rem', borderRadius: '28px' }}>
                 {state.selectedCandidate?.name?.slice(0, 1)}
               </div>
-              <div className="terminal-kicker" style={{ marginTop: '24px' }}>Finalizing Choice</div>
+              <div className="cv-voter-kicker" style={{ marginTop: '24px' }}>Finalizing Choice</div>
               <h2 style={{ fontSize: '2.2rem', fontWeight: 800 }}>{state.selectedCandidate?.name}</h2>
-              <p style={{ margin: 0, fontWeight: 700, color: 'var(--brand)', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
+              <p style={{ margin: 0, fontWeight: 700, color: 'var(--cv-brand-700)', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
                 {state.selectedCandidate?.position}
               </p>
               <p style={{ marginTop: '8px', fontSize: '1.1rem', opacity: 0.7 }}>{state.selectedCandidate?.party}</p>
@@ -1036,16 +1046,16 @@ export default function VoterUI() {
                   placeholder="Paste token to use secure consume flow"
                   style={{ fontFamily: 'monospace' }}
                 />
-                <p className="terminal-subtle" style={{ marginTop: '8px' }}>
+                <p className="cv-voter-subtle" style={{ marginTop: '8px' }}>
                   If provided, your vote is submitted through the booth token flow.
                 </p>
               </div>
             </motion.div>
 
-            <div className="terminal-actions spread" style={{ marginTop: '40px' }}>
+            <div className="cv-voter-actions spread" style={{ marginTop: '40px' }}>
               <AnimatedButton
                 type="button"
-                className="terminal-secondary"
+                className="cv-voter-secondary"
                 style={{ flex: 1 }}
                 onClick={() => setState((current) => ({ ...current, step: 'select' }))}
               >
@@ -1053,7 +1063,7 @@ export default function VoterUI() {
               </AnimatedButton>
               <AnimatedButton
                 type="button"
-                className="terminal-primary"
+                className="cv-voter-primary"
                 style={{ flex: 1 }}
                 onClick={() => setState((current) => ({ ...current, step: 'receipt', receipt: null }))}
               >
@@ -1068,21 +1078,21 @@ export default function VoterUI() {
             key="receipt"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="terminal-stage center"
+            className="cv-voter-stage center"
           >
             {!state.receipt ? (
               <FadeInUp className="center" style={{ gap: '24px' }}>
                 <motion.div 
                   animate={{ scale: [1, 1.1, 1], rotate: 360 }}
                   transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                  className="terminal-check pending"
+                  className="cv-voter-check pending"
                   style={{ width: '100px', height: '100px', fontSize: '1.5rem' }}
                 >...</motion.div>
                 <h2 style={{ fontSize: '2rem' }}>{currentText('casting')}</h2>
               </FadeInUp>
             ) : (
               <FadeInUp className="center" style={{ gap: '24px' }}>
-                <div className="terminal-alert" style={{ maxWidth: '520px', width: '100%', textAlign: 'left' }}>
+                <div className="cv-voter-alert" style={{ maxWidth: '520px', width: '100%', textAlign: 'left' }}>
                   <strong style={{ display: 'block', marginBottom: '4px' }}>{state.receipt.status || 'Vote registered'}</strong>
                   <span>Fingerprint-based vote recorded successfully in the system.</span>
                 </div>
@@ -1090,11 +1100,11 @@ export default function VoterUI() {
                   initial={{ scale: 0, rotate: -180 }}
                   animate={{ scale: 1, rotate: 0 }}
                   transition={{ type: "spring", stiffness: 200, damping: 15 }}
-                  className="terminal-check"
+                  className="cv-voter-check"
                   style={{ width: '100px', height: '100px', fontSize: '2.5rem' }}
                 >✓</motion.div>
-                <div className="terminal-kicker">{currentText('receipt')}</div>
-                <div className="receipt-card" style={{ width: '100%', maxWidth: '520px', padding: '32px', borderRadius: '32px' }}>
+                <div className="cv-voter-kicker">{currentText('receipt')}</div>
+                <div className="cv-voter-receipt-card" style={{ width: '100%', maxWidth: '520px', padding: '32px', borderRadius: '32px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontWeight: 600, opacity: 0.6 }}>Receipt Hash</span>
                     <strong style={{ fontFamily: 'monospace', fontSize: '0.9rem' }}>{state.receipt.receiptId?.slice(0, 16)}...</strong>
@@ -1105,7 +1115,7 @@ export default function VoterUI() {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontWeight: 600, opacity: 0.6 }}>Blockchain Block</span>
-                    <strong style={{ color: 'var(--success)' }}>#{state.receipt.blockNumber || '82931'}</strong>
+                    <strong style={{ color: 'var(--cv-success-700)' }}>#{state.receipt.blockNumber || '82931'}</strong>
                   </div>
                   {state.receipt.tokenId ? (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
@@ -1115,7 +1125,7 @@ export default function VoterUI() {
                   ) : null}
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px 0' }}>
                     <span style={{ fontWeight: 600, opacity: 0.6 }}>Verification</span>
-                    <strong style={{ color: state.receipt.queued ? '#f59e0b' : 'var(--brand)' }}>
+                    <strong style={{ color: state.receipt.queued ? '#f59e0b' : 'var(--cv-brand-700)' }}>
                       {state.receipt.queued ? `Queued (${state.receipt.etaMinutes}m ETA)` : 'Vote registered'}
                     </strong>
                   </div>
@@ -1123,7 +1133,7 @@ export default function VoterUI() {
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <AnimatedButton
                     type="button"
-                    className="terminal-secondary"
+                    className="cv-voter-secondary"
                     onClick={() => {
                       try {
                         setPrintError(null)
@@ -1137,7 +1147,7 @@ export default function VoterUI() {
                   </AnimatedButton>
                 </div>
                 {(printError || state.receipt.queued) && (
-                  <div className="receipt-card" style={{ width: '100%', maxWidth: '520px', padding: '20px', borderRadius: '20px', marginTop: '8px' }}>
+                  <div className="cv-voter-receipt-card" style={{ width: '100%', maxWidth: '520px', padding: '20px', borderRadius: '20px', marginTop: '8px' }}>
                     <div style={{ fontWeight: 700, marginBottom: '8px' }}>QR Fallback (scan this payload)</div>
                     <code style={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: '0.8rem' }}>
                       {state.receipt.qrCode || JSON.stringify(state.receipt)}
@@ -1146,7 +1156,7 @@ export default function VoterUI() {
                 )}
                 <AnimatedButton
                   type="button"
-                  className="terminal-primary"
+                  className="cv-voter-primary"
                   style={{ marginTop: '20px', minWidth: '220px' }}
                   onClick={() => {
                     setLoading(false)
@@ -1165,433 +1175,4 @@ export default function VoterUI() {
   )
 }
 
-const styles = `
-  .terminal-large-text {
-    font-size: 1.15rem;
-  }
-  .terminal-high-contrast {
-    filter: contrast(1.2) saturate(1.1);
-  }
-  .terminal-page {
-    display: flex;
-    flex: 1;
-    min-height: 100%;
-    flex-direction: column;
-    background:
-      radial-gradient(circle at top, rgba(79, 70, 229, 0.12), transparent 28%),
-      linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
-    color: #0f172a;
-  }
 
-  .terminal-topbar,
-  .terminal-progressbar,
-  .terminal-content {
-    width: min(1120px, calc(100% - 32px));
-    margin: 0 auto;
-  }
-
-  .terminal-topbar {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 24px 0 18px;
-    align-items: center;
-  }
-
-  .terminal-title {
-    margin: 4px 0 0;
-    font-size: clamp(1.75rem, 2vw, 2.4rem);
-    font-weight: 700;
-    letter-spacing: -0.03em;
-  }
-
-  .terminal-kicker {
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    font-size: 0.72rem;
-    color: #4f46e5;
-    font-weight: 700;
-  }
-
-  .terminal-locales {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .terminal-locale,
-  .terminal-secondary,
-  .terminal-primary,
-  .candidate-card {
-    transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
-  }
-
-  .terminal-locale {
-    border: 1px solid rgba(79, 70, 229, 0.16);
-    background: rgba(255, 255, 255, 0.8);
-    color: #475569;
-    border-radius: 999px;
-    font-size: 0.82rem;
-    font-weight: 700;
-    padding: 8px 12px;
-  }
-
-  .terminal-locale.active {
-    background: #4f46e5;
-    color: white;
-    box-shadow: 0 10px 25px rgba(79, 70, 229, 0.18);
-  }
-
-  .terminal-progressbar {
-    display: flex;
-    gap: 10px;
-    padding-bottom: 16px;
-  }
-
-  .terminal-progressdot {
-    height: 8px;
-    flex: 1;
-    max-width: 90px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.22);
-  }
-
-  .terminal-progressdot.done {
-    background: rgba(79, 70, 229, 0.42);
-  }
-
-  .terminal-progressdot.current {
-    background: #4f46e5;
-  }
-
-  .terminal-progress-step {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    flex: 1;
-    gap: 8px;
-    max-width: 90px;
-  }
-
-  .terminal-progresslabel {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: rgba(148, 163, 184, 0.8);
-    text-align: center;
-  }
-
-  .terminal-progresslabel.current {
-    color: #4f46e5;
-  }
-
-  .terminal-content {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 32px;
-  }
-
-  .terminal-stage {
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    background: rgba(255, 255, 255, 0.74);
-    box-shadow: 0 22px 60px rgba(15, 23, 42, 0.08);
-    border-radius: 28px;
-    padding: 28px;
-    min-height: 560px;
-    backdrop-filter: blur(14px);
-  }
-
-  .terminal-stage.center,
-  .terminal-hero {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    text-align: center;
-    gap: 16px;
-  }
-
-  .terminal-subtle,
-  .terminal-stage p,
-  .candidate-copy span {
-    color: #64748b;
-  }
-
-  .terminal-alert {
-    margin-bottom: 14px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    background: rgba(79, 70, 229, 0.08);
-    color: #4338ca;
-    border: 1px solid rgba(79, 70, 229, 0.14);
-  }
-
-  .terminal-alert.error {
-    color: #b91c1c;
-    background: rgba(239, 68, 68, 0.08);
-    border-color: rgba(239, 68, 68, 0.18);
-  }
-
-  .terminal-fingerprint-shell {
-    width: clamp(180px, 20vw, 240px);
-    height: clamp(180px, 20vw, 240px);
-    border-radius: 28px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(224, 231, 255, 0.9));
-    border: 1px solid rgba(79, 70, 229, 0.16);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 60px rgba(79, 70, 229, 0.12);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .terminal-fingerprint-shell.idle {
-    opacity: 0.92;
-  }
-
-  .terminal-fingerprint {
-    width: 62%;
-    height: 62%;
-    stroke: rgba(79, 70, 229, 0.72);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-
-  .scan-line {
-    position: absolute;
-    left: -6%;
-    right: -6%;
-    height: 3px;
-    background: linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.18), rgba(79, 70, 229, 1), rgba(79, 70, 229, 0.18), transparent);
-    box-shadow: 0 0 18px rgba(79, 70, 229, 0.55);
-    animation: scanMove 2.2s ease-in-out infinite;
-  }
-
-  .terminal-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-weight: 700;
-    color: #4338ca;
-  }
-
-  .terminal-status .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: #4f46e5;
-    animation: pulseDot 1s ease-in-out infinite;
-  }
-
-  .terminal-check {
-    width: 82px;
-    height: 82px;
-    border-radius: 22px;
-    display: grid;
-    place-items: center;
-    font-size: 2rem;
-    color: white;
-    background: linear-gradient(135deg, #16a34a, #22c55e);
-    box-shadow: 0 20px 50px rgba(34, 197, 94, 0.22);
-  }
-
-  .terminal-check.pending {
-    background: linear-gradient(135deg, #4f46e5, #6366f1);
-    animation: pulseCard 1.2s ease-in-out infinite;
-  }
-
-  .terminal-stagehead,
-  .terminal-actions.spread,
-  .terminal-actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .terminal-stagehead {
-    justify-content: space-between;
-    margin-bottom: 22px;
-  }
-
-  .terminal-actions {
-    margin-top: 24px;
-    justify-content: flex-end;
-  }
-
-  .terminal-actions.spread {
-    justify-content: center;
-    width: min(520px, 100%);
-  }
-
-  .terminal-primary,
-  .terminal-secondary {
-    border-radius: 16px;
-    padding: 14px 22px;
-    font-weight: 700;
-    font-size: 0.96rem;
-  }
-
-  .terminal-primary {
-    border: none;
-    background: linear-gradient(135deg, #4f46e5, #6366f1);
-    color: white;
-    box-shadow: 0 14px 34px rgba(79, 70, 229, 0.2);
-  }
-
-  .terminal-secondary {
-    border: 1px solid rgba(148, 163, 184, 0.24);
-    background: rgba(255, 255, 255, 0.82);
-    color: #334155;
-  }
-
-  .terminal-primary:hover,
-  .terminal-secondary:hover,
-  .candidate-card:hover,
-  .terminal-locale:hover {
-    transform: translateY(-1px);
-  }
-
-  .terminal-primary:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .candidate-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 14px;
-  }
-
-  .candidate-card {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    text-align: left;
-    border-radius: 20px;
-    padding: 18px;
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    background: rgba(255, 255, 255, 0.9);
-  }
-
-  .candidate-card.active {
-    border-color: rgba(79, 70, 229, 0.38);
-    background: rgba(238, 242, 255, 0.92);
-    box-shadow: 0 14px 30px rgba(79, 70, 229, 0.12);
-  }
-
-  .candidate-avatar {
-    width: 52px;
-    height: 52px;
-    border-radius: 16px;
-    display: grid;
-    place-items: center;
-    background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(129, 140, 248, 0.22));
-    color: #4338ca;
-    font-weight: 800;
-    font-size: 1.1rem;
-    flex-shrink: 0;
-  }
-
-  .candidate-avatar.large {
-    width: 84px;
-    height: 84px;
-    border-radius: 24px;
-    font-size: 2rem;
-  }
-
-  .candidate-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .confirm-card,
-  .receipt-card {
-    width: min(520px, 100%);
-    background: rgba(255, 255, 255, 0.88);
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
-  }
-
-  .confirm-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .receipt-card {
-    display: grid;
-    gap: 12px;
-  }
-
-  .receipt-card > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  }
-
-  .receipt-card > div:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-  }
-
-  .receipt-card span {
-    color: #64748b;
-  }
-
-  @keyframes scanMove {
-    0% { top: -4px; opacity: 0; }
-    12% { opacity: 1; }
-    50% { top: calc(100% + 4px); opacity: 1; }
-    65% { opacity: 0; }
-    100% { top: -4px; opacity: 0; }
-  }
-
-  @keyframes pulseDot {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.25; }
-  }
-
-  @keyframes pulseCard {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(0.98); }
-  }
-
-  @media (max-width: 820px) {
-    .terminal-topbar,
-    .terminal-progressbar,
-    .terminal-content {
-      width: min(100% - 20px, 1120px);
-    }
-
-    .terminal-topbar,
-    .terminal-stagehead,
-    .terminal-actions.spread {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .terminal-stage {
-      min-height: 0;
-      padding: 20px;
-    }
-
-    .terminal-actions,
-    .terminal-actions.spread {
-      width: 100%;
-    }
-
-    .terminal-primary,
-    .terminal-secondary {
-      width: 100%;
-    }
-  }
-`

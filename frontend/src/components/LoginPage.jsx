@@ -139,8 +139,8 @@ export default function LoginPage() {
         padding: '12px',
         background: 'none',
         border: 'none',
-        borderBottom: active ? '2px solid var(--brand)' : '2px solid transparent',
-        color: active ? 'var(--brand)' : 'var(--ink-soft)',
+        borderBottom: active ? '2px solid var(--cv-brand-700)' : '2px solid transparent',
+        color: active ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)',
         fontWeight: 600,
         fontSize: '0.9rem',
         cursor: 'pointer',
@@ -162,7 +162,7 @@ export default function LoginPage() {
         <button 
           type="button" 
           onClick={() => navigate('/')} 
-          style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--ink-soft)', fontSize: '0.9rem', padding: '8px 0' }}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--cv-ink-soft)', fontSize: '0.9rem', padding: '8px 0' }}
         >
           <ArrowLeft size={16} />
           Back to CampusVote
@@ -184,7 +184,7 @@ export default function LoginPage() {
         style={{ padding: '0', overflow: 'hidden' }}
       >
         {/* Main Tabs: Voter / Admin */}
-        <div style={{ display: 'flex', borderBottom: '1px solid var(--line-soft)', background: 'var(--surface-sunken)', position: 'relative' }}>
+        <div style={{ display: 'flex', borderBottom: '1px solid var(--cv-line-soft)', background: 'var(--surface-sunken)', position: 'relative' }}>
           <button 
             className={`tab-btn ${activeTab === 'voter' ? 'is-active' : ''}`}
             onClick={() => { setActiveTab('voter'); setStatus(null); }}
@@ -193,7 +193,7 @@ export default function LoginPage() {
               padding: '20px', 
               background: 'none', 
               border: 'none', 
-              color: activeTab === 'voter' ? 'var(--brand)' : 'var(--ink-soft)',
+              color: activeTab === 'voter' ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)',
               fontWeight: 700,
               cursor: 'pointer',
               fontSize: '1rem',
@@ -210,7 +210,7 @@ export default function LoginPage() {
               padding: '20px', 
               background: 'none', 
               border: 'none', 
-              color: activeTab === 'admin' ? 'var(--brand)' : 'var(--ink-soft)',
+              color: activeTab === 'admin' ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)',
               fontWeight: 700,
               cursor: 'pointer',
               fontSize: '1rem',
@@ -227,7 +227,7 @@ export default function LoginPage() {
               left: activeTab === 'voter' ? '0%' : '50%', 
               width: '50%', 
               height: '3px', 
-              background: 'var(--brand)',
+              background: 'var(--cv-brand-700)',
               boxShadow: '0 -2px 10px rgba(79, 70, 229, 0.3)'
             }} 
           />
@@ -290,7 +290,7 @@ export default function LoginPage() {
                           />
                         </div>
                         <div style={{ textAlign: 'right', marginBottom: '28px' }}>
-                          <button type="button" className="utility-link" style={{ fontSize: '0.85rem', color: 'var(--brand)' }} onClick={() => setStatus({ info: 'Please contact your campus administrator to reset your password.' })}>
+                          <button type="button" className="utility-link" style={{ fontSize: '0.85rem', color: 'var(--cv-brand-700)' }} onClick={() => setStatus({ info: 'Please contact your campus administrator to reset your password.' })}>
                             Forgot password?
                           </button>
                         </div>
@@ -299,7 +299,7 @@ export default function LoginPage() {
 
                     {voterMethod === 'aadhaar' && (
                       <div key="aadhaar-fields">
-                        <p style={{ color: 'var(--ink-soft)', fontSize: '0.95rem', marginBottom: '28px', lineHeight: 1.6 }}>
+                        <p style={{ color: 'var(--cv-ink-soft)', fontSize: '0.95rem', marginBottom: '28px', lineHeight: 1.6 }}>
                           Verify your identity using your 12-digit Aadhaar number for instant eligibility check.
                         </p>
                         <div className="field-group" style={{ marginBottom: '28px' }}>
@@ -316,7 +316,7 @@ export default function LoginPage() {
                             style={{ padding: '16px 20px', borderRadius: '12px', fontSize: 'clamp(1rem, 4vw, 1.25rem)', letterSpacing: '0.1em' }}
                           />
                         </div>
-                        <div style={{ padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--ink-soft)', marginBottom: '16px', borderLeft: '3px solid var(--brand)' }}>
+                        <div style={{ padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', marginBottom: '16px', borderLeft: '3px solid var(--cv-brand-700)' }}>
                           <strong>Demo mode</strong> — No real data is stored or verified. Use <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 700 }} onClick={() => setAadhaarNumber('0000 0000 0000')}>0000 0000 0000</button> for demo.
                         </div>
                       </div>
@@ -325,13 +325,13 @@ export default function LoginPage() {
                     {voterMethod === 'biometric' && (
                       <div key="biometric-fields">
                         <div style={{ textAlign: 'center', padding: '24px 0' }}>
-                          <div style={{ width: '80px', height: '80px', borderRadius: '50%', border: '3px solid var(--brand)', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(26, 92, 58, 0.05)' }}>
-                            <Fingerprint size={36} style={{ color: 'var(--brand)' }} />
+                          <div style={{ width: '80px', height: '80px', borderRadius: '50%', border: '3px solid var(--cv-brand-700)', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(26, 92, 58, 0.05)' }}>
+                            <Fingerprint size={36} style={{ color: 'var(--cv-brand-700)' }} />
                           </div>
-                          <p style={{ color: 'var(--ink)', fontSize: '1rem', fontWeight: 600, marginBottom: '8px' }}>
+                          <p style={{ color: 'var(--cv-ink)', fontSize: '1rem', fontWeight: 600, marginBottom: '8px' }}>
                             Biometric Authentication
                           </p>
-                          <p style={{ color: 'var(--ink-soft)', fontSize: '0.9rem', marginBottom: '24px', lineHeight: 1.6, maxWidth: '40ch', margin: '0 auto 24px' }}>
+                          <p style={{ color: 'var(--cv-ink-soft)', fontSize: '0.9rem', marginBottom: '24px', lineHeight: 1.6, maxWidth: '40ch', margin: '0 auto 24px' }}>
                             Use your device's native biometric (TouchID / FaceID / Windows Hello) for the most secure login.
                           </p>
                         </div>
@@ -345,7 +345,7 @@ export default function LoginPage() {
                             style={{ padding: '14px 18px', borderRadius: '12px' }}
                           />
                         </div>
-                        <div style={{ padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--ink-soft)', marginBottom: '16px', borderLeft: '3px solid var(--brand)' }}>
+                        <div style={{ padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', marginBottom: '16px', borderLeft: '3px solid var(--cv-brand-700)' }}>
                           Biometric login requires a registered device. If you haven't completed biometric registration, please <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 600 }} onClick={() => setVoterMethod('email')}>sign in with your email</button> first.
                         </div>
                       </div>
@@ -387,7 +387,7 @@ export default function LoginPage() {
                   />
                 </div>
                 <div style={{ textAlign: 'right', marginBottom: '28px' }}>
-                  <button type="button" className="utility-link" style={{ fontSize: '0.85rem', color: 'var(--brand)' }} onClick={() => setStatus({ info: 'Please contact the system administrator.' })}>
+                  <button type="button" className="utility-link" style={{ fontSize: '0.85rem', color: 'var(--cv-brand-700)' }} onClick={() => setStatus({ info: 'Please contact the system administrator.' })}>
                     Forgot password?
                   </button>
                 </div>
@@ -444,7 +444,7 @@ export default function LoginPage() {
 
           {/* Demo credentials hint */}
           <div style={{ marginTop: '24px', textAlign: 'center' }}>
-            <button type="button" onClick={fillDemoCredentials} style={{ background: 'none', border: '1px dashed var(--line-soft)', borderRadius: '10px', padding: '10px 20px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--ink-soft)', width: '100%', transition: 'all 0.2s ease' }}>
+            <button type="button" onClick={fillDemoCredentials} style={{ background: 'none', border: '1px dashed var(--cv-line-soft)', borderRadius: '10px', padding: '10px 20px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', width: '100%', transition: 'all 0.2s ease' }}>
               ✦ Use demo credentials to explore the platform
             </button>
           </div>
@@ -452,7 +452,7 @@ export default function LoginPage() {
       </motion.div>
 
       {/* Security reassurance + registration link */}
-      <div style={{ textAlign: 'center', color: 'var(--ink-soft)', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+      <div style={{ textAlign: 'center', color: 'var(--cv-ink-soft)', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
           <Shield size={14} />
           <span>256-bit encrypted &bull; Credentials never stored in plaintext</span>

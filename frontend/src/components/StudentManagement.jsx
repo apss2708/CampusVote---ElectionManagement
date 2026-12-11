@@ -15,7 +15,7 @@ import { isAdminSession } from '../api/auth.js';
 
 // Derive WebSocket URL from API Base
 const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://localhost:3000';
-const WS_BASE = API_BASE.replace(/^http/, 'ws').split('/api')[0];
+const WS_BASE = API_BASE.replace(/^https?/, 'ws').replace(/\/api$/, '');
 
 export default function StudentManagement() {
   const navigate = useNavigate();
@@ -324,7 +324,7 @@ export default function StudentManagement() {
                       <button className="button button--ghost button--inline" onClick={() => openEdit(student)}>
                         <Edit2 size={14} />
                       </button>
-                      <button className="button button--ghost button--inline" style={{ color: 'var(--alert)' }} onClick={() => handleDelete(student.student_id)}>
+                      <button className="button button--ghost button--inline" style={{ color: 'var(--danger)' }} onClick={() => handleDelete(student.student_id)}>
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -426,7 +426,7 @@ export default function StudentManagement() {
 
       <style dangerouslySetInnerHTML={{ __html: `
         .badge {
-          background: var(--line-soft);
+          background: var(--cv-line-soft);
           padding: 2px 8px;
           border-radius: 4px;
           font-size: 0.8rem;

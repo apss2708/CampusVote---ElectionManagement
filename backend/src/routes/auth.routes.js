@@ -3,7 +3,8 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { Voter, Student, AdminUser } = require('../models/index.js');
-const { generateToken, verifyToken, authenticate, authorize } = require('../middleware/auth.middleware.js');
+const { generateToken, verifyToken, authenticate, authorize, revokeToken } = require('../middleware/auth.middleware.js');
+const { validateVoterSignup, validateBiometricAuth, validateAdminLogin, validateAdminRegister, handleValidationErrors } = require('../middleware/validation.middleware.js');
 const { authLimiter } = require('../middleware/rateLimit.middleware.js');
 const { makeCsrfToken, csrfProtection } = require('../middleware/csrf.middleware.js');
 const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../modules/rbac/permissionMap.js');
@@ -132,7 +133,7 @@ router.post('/register-voter', async (req, res) => {
  * POST /api/v1/auth/biometric
  * Authenticate voter using biometric data
  */
-router.post('/biometric', authLimiter, async (req, res) => {
+router.post('/biometric', authLimiter, validateBiometricAuth, handleValidationErrors, async (req, res) => {
     try {
         const { biometricTemplate, terminalId } = req.body;
 
@@ -194,26 +195,6 @@ router.post('/login-email', authLimiter, async (req, res) => {
             });
         }
 
-        if (email === 'student@demo.edu' && password === 'demo1234') {
-            const token = generateToken({
-                voterId: 'demo-voter-id',
-                districtId: 'demo-district-id',
-                role: 'voter',
-                terminalId: 'demo',
-            });
-            return res.json({
-                success: true,
-                message: 'Demo login successful',
-                token,
-                user: {
-                    voterId: 'demo-voter-id',
-                    fullName: 'Demo Student',
-                    email: 'student@demo.edu',
-                    hasVoted: false,
-                },
-            });
-        }
-
         const voter = await Voter.findOne({ where: { email } });
         if (!voter) {
             return res.status(404).json({
@@ -264,7 +245,7 @@ router.post('/login-email', authLimiter, async (req, res) => {
  * POST /api/v1/auth/admin/register
  * Register a new admin user (SUPER_ADMIN only, or first admin bootstrap when table is empty)
  */
-router.post('/admin/register', authLimiter, async (req, res) => {
+router.post('/admin/register', authLimiter, validateAdminRegister, handleValidationErrors, async (req, res) => {
     try {
         const { username, email, password, role = 'ELECTION_OFFICER', districtId } = req.body;
 
@@ -335,7 +316,7 @@ router.post('/admin/register', authLimiter, async (req, res) => {
  * POST /api/v1/auth/admin/login
  * Admin login with username and password
  */
-router.post('/admin/login', authLimiter, async (req, res) => {
+router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErrors, async (req, res) => {
     try {
         const { username, password } = req.body;
 
@@ -423,10 +404,29 @@ router.get('/verify', async (req, res) => {
 });
 
 /**
+ * POST /api/v1/auth/logout
+ * Revoke the current JWT token
+ */
+router.post('/logout', authenticate, (req, res) => {
+    try {
+        revokeToken(req.token);
+        res.json({
+            success: true,
+            message: 'Logged out successfully',
+        });
+    } catch (error) {
+        res.status(500).json({
+            error: 'Logout failed',
+            message: error.message,
+        });
+    }
+});
+
+/**
  * POST /api/v1/auth/signup-voter
  * Register a new voter via email/password. Saves as pending.
  */
-router.post('/signup-voter', async (req, res) => {
+router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async (req, res) => {
     try {
         const { rollNumber, email, password, fullName, aadharNumber, districtId } = req.body;
 

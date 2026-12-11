@@ -55,7 +55,7 @@ export default function VerificationPortal() {
             placeholder="e.g. VOTE-XXXX-XXXX"
             style={{ fontFamily: 'monospace', fontSize: '1.1rem', letterSpacing: '0.05em' }}
           />
-          <p style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+          <p style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--cv-ink-muted)', lineHeight: 1.5 }}>
             Your Receipt ID is printed on your physical slip or displayed on the terminal after voting. 
             <strong> It is a 12-character alphanumeric code.</strong>
           </p>
@@ -103,8 +103,8 @@ export default function VerificationPortal() {
               <div><span>Integrity</span><strong>{result.vote.integrityVerified ? 'Confirmed' : 'Database only'}</strong></div>
             </div>
           ) : null}
-          <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--ink-muted)' }}>If this record does not match your printed receipt:</span>
+          <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--cv-line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)' }}>If this record does not match your printed receipt:</span>
             <button type="button" className="button button--ghost" onClick={() => alert('Grievance reporting flow triggered. Support ticket created.')}>
               Report a discrepancy
             </button>

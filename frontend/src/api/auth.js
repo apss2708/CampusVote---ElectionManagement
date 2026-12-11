@@ -94,14 +94,21 @@ export async function verifyToken() {
 }
 
 /**
- * Log out — remove token and stored user info.
+ * Log out — revoke token on server, then clear local storage.
  */
-export function logout() {
-  clearToken();
-  localStorage.removeItem('voter_info');
-  localStorage.removeItem('admin_info');
-  localStorage.removeItem('auth_type');
-  localStorage.removeItem('csrf_token');
+export async function logout() {
+  try {
+    await api.post('/api/v1/auth/logout');
+  } catch (error) {
+    // Server may be unreachable; still clear local state
+    console.warn('Logout API call failed:', error.message);
+  } finally {
+    clearToken();
+    localStorage.removeItem('voter_info');
+    localStorage.removeItem('admin_info');
+    localStorage.removeItem('auth_type');
+    localStorage.removeItem('csrf_token');
+  }
 }
 
 export function getStoredVoter() {

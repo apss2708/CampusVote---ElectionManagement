@@ -112,58 +112,58 @@ export default function MLMonitor() {
     <div className="ml-monitor">
       <header className="ml-monitor__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div className={`status-indicator status-indicator--${stats.status}`} style={{ width: '12px', height: '12px', borderRadius: '50%', background: stats.status === 'healthy' ? 'var(--success)' : stats.status === 'warning' ? 'var(--warning)' : 'var(--danger)' }} />
+          <div className={`status-indicator status-indicator--${stats.status}`} style={{ width: '12px', height: '12px', borderRadius: '50%', background: stats.status === 'healthy' ? 'var(--cv-success-700)' : stats.status === 'warning' ? 'var(--warning)' : 'var(--danger)' }} />
           <div>
             <h2 style={{ margin: 0 }}>ML Engine v2.1</h2>
-            <p className="section-kicker" style={{ color: 'var(--ink-soft)' }}>Live Telemetry Feedback Loop</p>
+            <p className="section-kicker" style={{ color: 'var(--cv-ink-soft)' }}>Live Telemetry Feedback Loop</p>
           </div>
         </div>
-        <div className="security-badge" style={{ padding: '8px 16px', background: 'var(--surface-sunken)', border: '1px solid var(--line-soft)', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="security-badge" style={{ padding: '8px 16px', background: 'var(--surface-sunken)', border: '1px solid var(--cv-line-soft)', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Cpu size={14} /> KAFKA PIPELINE: ACTIVE
         </div>
       </header>
 
       <StaggerContainer className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '24px', marginBottom: '32px' }}>
         <StaggerItem>
-          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--brand)' }}>
+          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--cv-brand-700)' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.6, textTransform: 'uppercase' }}>Processed</span>
             <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0' }}>
               <AnimatedCounter value={stats.totalProcessed} />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--ink-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--cv-ink-soft)' }}>
               <Database size={12} /> Live Cluster Data
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--accent)' }}>
+          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--cv-accent)' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.6, textTransform: 'uppercase' }}>Anomaly Rate</span>
             <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0', color: anomalyRate > 1 ? 'var(--danger)' : 'inherit' }}>
               {anomalyRate.toFixed(2)}%
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--ink-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--cv-ink-soft)' }}>
               <ShieldAlert size={12} /> Heuristic Ensemble
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--success)' }}>
+          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--cv-success-700)' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.6, textTransform: 'uppercase' }}>Avg Confidence</span>
             <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0' }}>
               {(stats.avgConfidence * 100).toFixed(1)}%
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--ink-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--cv-ink-soft)' }}>
               <Network size={12} /> Bayesian Weights
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--brand-strong)' }}>
+          <div className="surface-card ml-card" style={{ padding: '24px', borderLeft: '4px solid var(--cv-brand-strong)' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 700, opacity: 0.6, textTransform: 'uppercase' }}>Latency</span>
             <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0' }}>
               <AnimatedCounter value={42} suffix="ms" />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--ink-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--cv-ink-soft)' }}>
               <Clock size={12} /> Propagation delay
             </div>
           </div>
@@ -174,7 +174,7 @@ export default function MLMonitor() {
         <section className="surface-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column' }}>
           <div className="section-heading section-heading--compact" style={{ marginBottom: '16px' }}>
              <h3>Model Logic Trace</h3>
-             <span className="live-badge" style={{ fontSize: '0.65rem', padding: '2px 8px', background: 'var(--brand)', color: 'white', borderRadius: '4px', marginLeft: '12px' }}>REAL TIME</span>
+             <span className="live-badge" style={{ fontSize: '0.65rem', padding: '2px 8px', background: 'var(--cv-brand-700)', color: 'white', borderRadius: '4px', marginLeft: '12px' }}>REAL TIME</span>
           </div>
           <div className="ml-log-console" style={{ flex: 1, maxHeight: '400px', overflowY: 'auto', background: 'var(--surface-sunken)', borderRadius: '12px', padding: '16px', fontFamily: 'monospace', fontSize: '0.85rem', lineHeight: 1.6 }}>
             {logs.map((log) => (
@@ -182,7 +182,7 @@ export default function MLMonitor() {
                 key={log.id} 
                 initial={{ opacity: 0, x: -5 }} 
                 animate={{ opacity: 1, x: 0 }}
-                style={{ color: log.level === 'warning' ? 'var(--warning)' : log.level === 'error' ? 'var(--danger)' : log.level === 'success' ? 'var(--success)' : 'var(--ink-soft)', marginBottom: '4px' }}
+                style={{ color: log.level === 'warning' ? 'var(--warning)' : log.level === 'error' ? 'var(--danger)' : log.level === 'success' ? 'var(--cv-success-700)' : 'var(--cv-ink-soft)', marginBottom: '4px' }}
               >
                 <span style={{ opacity: 0.5 }}>[{log.timestamp}]</span> <span style={{ fontWeight: 700 }}>{log.type}:</span> {log.message}
               </motion.div>
@@ -221,7 +221,7 @@ export default function MLMonitor() {
                ))}
              </AnimatePresence>
              {alerts.length === 0 && (
-               <div style={{ textAlign: 'center', padding: '60px 20px', border: '2px dashed var(--line-soft)', borderRadius: '16px', color: 'var(--ink-muted)' }}>
+               <div style={{ textAlign: 'center', padding: '60px 20px', border: '2px dashed var(--cv-line-soft)', borderRadius: '16px', color: 'var(--cv-ink-muted)' }}>
                  <Activity size={32} style={{ opacity: 0.3, marginBottom: '16px' }} />
                  <p>Scanning cluster for<br/>fraudulent signatures...</p>
                </div>

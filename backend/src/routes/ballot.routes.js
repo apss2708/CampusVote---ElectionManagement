@@ -174,7 +174,7 @@ router.post('/issue', authenticate, authorize('admin', 'supervisor'), csrfProtec
 /**
  * POST /api/v1/ballots/consume
  */
-router.post('/consume', async (req, res) => {
+router.post('/consume', authenticate, async (req, res) => {
     try {
         const { token, candidateId, terminalId } = req.body || {};
         if (!token || !candidateId || !terminalId) {

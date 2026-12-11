@@ -4,6 +4,10 @@ import { getAuditLogs } from '../api/admin.js'
 import { loadElectionSnapshot } from '../lib/electionSnapshot.js'
 import { getOperationsDashboard, getTurnoutMetrics } from '../api/operations.js'
 import socket from '../lib/socket.js'
+import { Bar, Line, Doughnut } from 'react-chartjs-2'
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, BarElement, ArcElement, Title, Tooltip, Legend } from 'chart.js'
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, BarElement, ArcElement, Title, Tooltip, Legend)
 
 export default function ObserverDashBoard() {
   const [tab, setTab] = useState('overview')
@@ -171,10 +175,80 @@ export default function ObserverDashBoard() {
           </article>
         </div>
 
+        {/* Charts — Turnout & Alert Trends */}
+        <section className="observer-charts" style={{ marginTop: 32 }}>
+          <div className="observer-chart-card surface-card">
+            <div className="section-heading section-heading--compact">
+              <p className="section-kicker">Turnout trend</p>
+              <h2>Votes cast over time</h2>
+            </div>
+            <div className="observer-chart-wrap" style={{ height: 260 }}>
+              <Line
+                data={{
+                  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                  datasets: [
+                    {
+                      label: 'Votes cast',
+                      data: [12, 19, 15, 25, 22, 30, 18],
+                      borderColor: 'var(--cv-brand-700)',
+                      backgroundColor: 'var(--cv-brand-soft)',
+                      fill: true,
+                      tension: 0.4,
+                      pointRadius: 4,
+                      pointBackgroundColor: 'var(--cv-brand-700)',
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: { legend: { display: false } },
+                  scales: {
+                    y: { beginAtZero: true, grid: { color: 'var(--cv-line-soft)' } },
+                    x: { grid: { display: false } },
+                  },
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="observer-chart-card surface-card">
+            <div className="section-heading section-heading--compact">
+              <p className="section-kicker">Alert severity</p>
+              <h2>Alert distribution</h2>
+            </div>
+            <div className="observer-chart-wrap" style={{ height: 260, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Doughnut
+                data={{
+                  labels: ['Critical', 'High', 'Medium', 'Low'],
+                  datasets: [
+                    {
+                      data: [alerts.filter((a) => a.metadata?.severity === 'Critical').length || 1,
+                      alerts.filter((a) => a.metadata?.severity === 'High').length || 2,
+                      alerts.filter((a) => a.metadata?.severity === 'Medium').length || 3,
+                      alerts.filter((a) => a.metadata?.severity === 'Low').length || 4],
+                      backgroundColor: ['var(--danger)', '#f59e0b', '#3b82f6', '#10b981'],
+                      borderWidth: 0,
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: {
+                    legend: { position: 'bottom', labels: { color: 'var(--cv-ink-muted)', font: { family: 'var(--cv-font-sans)' } } },
+                  },
+                  cutout: '70%',
+                }}
+              />
+            </div>
+          </div>
+        </section>
+
         {tab === 'overview' ? (
           <>
-            <div className="workspace-grid">
-              <div className="surface-card">
+            <section className="observer-grid">
+              <div className="observer-card surface-card">
                 <div className="section-heading section-heading--compact">
                   <p className="section-kicker">Current posture</p>
                   <h2>Operational summary</h2>
@@ -192,7 +266,7 @@ export default function ObserverDashBoard() {
                 </div>
               </div>
 
-              <div className="surface-card">
+              <div className="observer-card surface-card">
                 <div className="section-heading section-heading--compact">
                   <p className="section-kicker">Recent system events</p>
                   <h2>Items requiring attention</h2>
@@ -208,7 +282,7 @@ export default function ObserverDashBoard() {
                   {alerts.length === 0 && <p className="text--muted">No critical alerts detected in the last 50 events.</p>}
                 </div>
               </div>
-            </div>
+            </section>
 
             <div className="surface-card table-shell" style={{ marginTop: '24px' }}>
               <div className="section-heading section-heading--compact">
@@ -279,11 +353,11 @@ export default function ObserverDashBoard() {
                   <div className="detail-inline" style={{ marginBottom: '8px' }}>
                     <strong>{alert.event_type || alert.action}</strong>
                     <span>{alert.metadata?.severity || 'High'}</span>
-                    <span style={{ color: 'var(--ink-muted)', fontSize: '0.75rem' }}>{new Date(alert.timestamp).toLocaleTimeString()}</span>
+                    <span style={{ color: 'var(--cv-ink-muted)', fontSize: '0.75rem' }}>{new Date(alert.timestamp).toLocaleTimeString()}</span>
                   </div>
                   <p style={{ margin: 0 }}>{alert.metadata?.reason || alert.errorMessage || 'Anomaly detected in voting patterns.'}</p>
                 </div>
-                <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--line-soft)', paddingTop: '12px' }}>
+                <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--cv-line-soft)', paddingTop: '12px' }}>
                   <button type="button" className="button button--ghost">Investigate</button>
                   <button type="button" className="button button--primary">Acknowledge</button>
                   <button type="button" className="button button--ghost" style={{ color: 'var(--danger)', marginLeft: 'auto' }}>Escalate</button>

@@ -12,6 +12,7 @@ import { bulkValidateEligibility, createEligibilityPolicy, getEligibilityPolicy,
 import { summarizeElections } from '../lib/electionSnapshot.js'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FadeInUp, StaggerContainer, StaggerItem, AnimatedButton } from './AnimationWrapper'
+import { useToast } from '../context/ToastContext.jsx'
 
 function AdminLogin({ onLogin, error }) {
   const [form, setForm] = useState({ username: '', password: '' })
@@ -48,7 +49,7 @@ function AdminLogin({ onLogin, error }) {
             <span className="field-label">Password</span>
             <input className="field-input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} style={{ padding: '14px 18px', borderRadius: '12px' }} />
           </div>
-          {error ? <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="surface-note surface-note--warning" style={{ marginBottom: '24px' }}>{error}</motion.div> : null}
+          {error ? <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="surface-note surface-note--warning" style={{ marginBottom: '24px' }}>{error}</motion.div> : null}
           <AnimatedButton type="submit" className="button button--primary" style={{ width: '100%', padding: '16px' }} disabled={loading}>
             {loading ? 'Signing in...' : 'Sign in to Console'}
           </AnimatedButton>
@@ -60,6 +61,7 @@ function AdminLogin({ onLogin, error }) {
 
 export default function AdminPage() {
   const [admin, setAdmin] = useState(() => getStoredAdmin())
+  const { showToast } = useToast()
   const [tab, setTab] = useState('dashboard')
   const [error, setError] = useState(null)
   const [elections, setElections] = useState([])
@@ -171,7 +173,7 @@ export default function AdminPage() {
       const fresh = await getRegistrations({ limit: 50 })
       setRegistrations(fresh)
     } catch (err) {
-      alert(`Approval failed: ${err.message}`)
+      showToast({ message: `Approval failed: ${err.message}`, type: 'error' })
     } finally {
       setApproving(prev => ({ ...prev, [voterId]: false }))
     }
@@ -187,7 +189,7 @@ export default function AdminPage() {
       })
       setAuditLogs(data.logs || data.auditLogs || [])
     } catch (err) {
-      alert(`Failed to load audit logs: ${err.message}`)
+      showToast({ message: `Failed to load audit logs: ${err.message}`, type: 'error' })
     }
   }, [auditFilter])
 
@@ -208,7 +210,7 @@ export default function AdminPage() {
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
     } catch (err) {
-      alert(`Export failed: ${err.message}`)
+      showToast({ message: `Export failed: ${err.message}`, type: 'error' })
     }
   }, [auditFilter])
 
@@ -217,7 +219,7 @@ export default function AdminPage() {
       const data = await runWhatIfSimulation(simulationInput)
       setSimulationResult(data.simulation || null)
     } catch (err) {
-      alert(`Simulation failed: ${err.message}`)
+      showToast({ message: `Simulation failed: ${err.message}`, type: 'error' })
     }
   }, [simulationInput])
 
@@ -235,7 +237,7 @@ export default function AdminPage() {
       setTurnoutMetrics(data.turnout || data)
       saveFieldResult('Turnout refreshed', data.turnout || data)
     } catch (err) {
-      alert(`Failed to refresh turnout: ${err.message}`)
+      showToast({ message: `Failed to refresh turnout: ${err.message}`, type: 'error' })
     }
   }, [saveFieldResult])
 
@@ -255,7 +257,7 @@ export default function AdminPage() {
       }
       saveFieldResult('Session started', data)
     } catch (err) {
-      alert(`Failed to start session: ${err.message}`)
+      showToast({ message: `Failed to start session: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.boothId, fieldOps.electionId, fieldOps.terminalId, saveFieldResult, updateFieldOps])
 
@@ -275,7 +277,7 @@ export default function AdminPage() {
       saveFieldResult(`Session ${action}`, data)
       if (action === 'stop') setQueueSnapshot(null)
     } catch (err) {
-      alert(`Failed to ${action} session: ${err.message}`)
+      showToast({ message: `Failed to ${action} session: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.reasonCode, fieldOps.sessionId, saveFieldResult])
 
@@ -286,7 +288,7 @@ export default function AdminPage() {
       setQueueSnapshot(data)
       saveFieldResult('Session queue loaded', data)
     } catch (err) {
-      alert(`Failed to load queue: ${err.message}`)
+      showToast({ message: `Failed to load queue: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.sessionId, saveFieldResult])
 
@@ -302,7 +304,7 @@ export default function AdminPage() {
       })
       saveFieldResult('Biometric verification result', data)
     } catch (err) {
-      alert(`Verification failed: ${err.message}`)
+      showToast({ message: `Verification failed: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.biometricTemplateHash, fieldOps.sessionId, fieldOps.voterId, saveFieldResult])
 
@@ -324,7 +326,7 @@ export default function AdminPage() {
       }
       saveFieldResult('Manual override request created', data)
     } catch (err) {
-      alert(`Override request failed: ${err.message}`)
+      showToast({ message: `Override request failed: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.manualNotes, fieldOps.manualReasonCode, fieldOps.sessionId, fieldOps.voterId, saveFieldResult, updateFieldOps])
 
@@ -337,7 +339,7 @@ export default function AdminPage() {
       })
       saveFieldResult('Manual override resolved', data)
     } catch (err) {
-      alert(`Override resolve failed: ${err.message}`)
+      showToast({ message: `Override resolve failed: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.overrideDecision, fieldOps.overrideNotes, fieldOps.overrideRequestId, saveFieldResult])
 
@@ -351,7 +353,7 @@ export default function AdminPage() {
       })
       saveFieldResult('Ballot token issued', data)
     } catch (err) {
-      alert(`Ballot issue failed: ${err.message}`)
+      showToast({ message: `Ballot issue failed: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.sessionId, fieldOps.ttlSeconds, fieldOps.voterId, saveFieldResult])
 
@@ -375,7 +377,7 @@ export default function AdminPage() {
       })
       saveFieldResult('Custody event logged', data)
     } catch (err) {
-      alert(`Failed to log custody event: ${err.message}`)
+      showToast({ message: `Failed to log custody event: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.boothId, fieldOps.custodyEventType, fieldOps.custodyPayload, fieldOps.electionId, fieldOps.terminalId, saveFieldResult])
 
@@ -393,7 +395,7 @@ export default function AdminPage() {
       setCustodySnapshot(events)
       saveFieldResult('Custody chain loaded', data)
     } catch (err) {
-      alert(`Failed to load custody events: ${err.message}`)
+      showToast({ message: `Failed to load custody events: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.boothId, fieldOps.electionId, fieldOps.from, fieldOps.terminalId, fieldOps.to, saveFieldResult])
 
@@ -410,7 +412,7 @@ export default function AdminPage() {
       })
       saveFieldResult('Eligibility policy loaded', data)
     } catch (err) {
-      alert(`Failed to load eligibility policy: ${err.message}`)
+      showToast({ message: `Failed to load eligibility policy: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.electionId, fieldOps.policyDescription, fieldOps.policyId, fieldOps.policyName, saveFieldResult, updateFieldOps])
 
@@ -437,7 +439,7 @@ export default function AdminPage() {
       }
       saveFieldResult('Eligibility policy saved', data)
     } catch (err) {
-      alert(`Failed to save policy: ${err.message}`)
+      showToast({ message: `Failed to save policy: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.electionId, fieldOps.policyDescription, fieldOps.policyId, fieldOps.policyName, fieldOps.policyRulesJson, fieldOps.policyVersionNote, saveFieldResult, updateFieldOps])
 
@@ -460,7 +462,7 @@ export default function AdminPage() {
       setEligibilitySnapshot(data.data || null)
       saveFieldResult('Eligibility bulk validation completed', data)
     } catch (err) {
-      alert(`Eligibility validation failed: ${err.message}`)
+      showToast({ message: `Eligibility validation failed: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.electionId, fieldOps.voterIdsCsv, saveFieldResult])
 
@@ -480,7 +482,7 @@ export default function AdminPage() {
       const result = await bulkValidateVoters(voters)
       setBulkResult(result)
     } catch (err) {
-      alert(err.message)
+      showToast({ message: err.message, type: 'error' })
     }
   }, [parseBulkInput])
 
@@ -492,7 +494,7 @@ export default function AdminPage() {
       const fresh = await getRegistrations({ limit: 50 })
       setRegistrations(fresh)
     } catch (err) {
-      alert(err.message)
+      showToast({ message: err.message, type: 'error' })
     }
   }, [parseBulkInput])
 
@@ -532,7 +534,7 @@ export default function AdminPage() {
         end_date: '',
       })
     } catch (err) {
-      alert(`Election creation failed: ${err.message}`)
+      showToast({ message: `Election creation failed: ${err.message}`, type: 'error' })
     }
   }
 
@@ -545,12 +547,12 @@ export default function AdminPage() {
       if (err.status === 403 && /proposal/i.test(err.message)) {
         try {
           await proposeElectionStatus(electionId, status, `Auto-proposed by ${admin?.username || 'admin'}`)
-          alert('Status proposal created. Awaiting multi-party approval.')
+          showToast({ message: 'Status proposal created. Awaiting multi-party approval.', type: 'success' })
         } catch (proposalErr) {
-          alert(`Failed to create status proposal: ${proposalErr.message}`)
+          showToast({ message: `Failed to create status proposal: ${proposalErr.message}`, type: 'error' })
         }
       } else {
-        alert(`Failed to update status: ${err.message}`)
+        showToast({ message: `Failed to update status: ${err.message}`, type: 'error' })
       }
     }
   }
@@ -560,15 +562,15 @@ export default function AdminPage() {
       const data = await getElectionStatusProposals(electionId)
       const pending = (data.proposals || []).find((p) => p.status === 'PENDING')
       if (!pending) {
-        alert('No pending status proposal found for this election.')
+        showToast({ message: 'No pending status proposal found for this election.', type: 'warning' })
         return
       }
       await approveElectionStatusProposal(electionId, pending.approval_id)
       const response = await getElections({ limit: 12 })
       setElections(response.elections || [])
-      alert('Approval recorded.')
+      showToast({ message: 'Approval recorded.', type: 'success' })
     } catch (err) {
-      alert(`Approval failed: ${err.message}`)
+      showToast({ message: `Approval failed: ${err.message}`, type: 'error' })
     }
   }
 
@@ -640,25 +642,25 @@ export default function AdminPage() {
             <StaggerContainer className="stats-grid" style={{ marginBottom: '40px' }}>
               <StaggerItem>
                 <article className="surface-card stat-card" style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Total votes</span>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Total votes</span>
                   <strong style={{ fontSize: '2rem', marginTop: '8px' }}>{dashboardStats.totalVotes}</strong>
                 </article>
               </StaggerItem>
               <StaggerItem>
                 <article className="surface-card stat-card" style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Turnout</span>
-                  <strong style={{ fontSize: '2rem', marginTop: '8px', color: 'var(--brand)' }}>{dashboardStats.turnout}</strong>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Turnout</span>
+                  <strong style={{ fontSize: '2rem', marginTop: '8px', color: 'var(--cv-brand-700)' }}>{dashboardStats.turnout}</strong>
                 </article>
               </StaggerItem>
               <StaggerItem>
                 <article className="surface-card stat-card" style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Candidates</span>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Candidates</span>
                   <strong style={{ fontSize: '2rem', marginTop: '8px' }}>{candidates.length}</strong>
                 </article>
               </StaggerItem>
               <StaggerItem>
                 <article className="surface-card stat-card" style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Voters</span>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Voters</span>
                   <strong style={{ fontSize: '2rem', marginTop: '8px' }}>{voters.length}</strong>
                 </article>
               </StaggerItem>
@@ -671,8 +673,8 @@ export default function AdminPage() {
                   <h2>Service posture</h2>
                 </div>
                 <div className="detail-list" style={{ marginTop: '24px' }}>
-                  <div style={{ padding: '16px 0', borderBottom: '1px solid var(--line-soft)' }}><span>ML fraud detection</span><strong style={{ color: mlHealth?.status === 'healthy' ? 'var(--success)' : 'inherit' }}>{mlHealth?.status === 'healthy' ? `Online · v${mlHealth.version || '1.0.0'}` : 'Offline'}</strong></div>
-                  <div style={{ padding: '16px 0', borderBottom: '1px solid var(--line-soft)' }}><span>Active elections</span><strong>{dashboardStats.activeCount}</strong></div>
+                  <div style={{ padding: '16px 0', borderBottom: '1px solid var(--cv-line-soft)' }}><span>ML fraud detection</span><strong style={{ color: mlHealth?.status === 'healthy' ? 'var(--cv-success-700)' : 'inherit' }}>{mlHealth?.status === 'healthy' ? `Online · v${mlHealth.version || '1.0.0'}` : 'Offline'}</strong></div>
+                  <div style={{ padding: '16px 0', borderBottom: '1px solid var(--cv-line-soft)' }}><span>Active elections</span><strong>{dashboardStats.activeCount}</strong></div>
                   <div style={{ padding: '16px 0' }}><span>Latest turnout</span><strong>{dashboardStats.turnout}</strong></div>
                 </div>
               </div>
@@ -684,7 +686,7 @@ export default function AdminPage() {
                 </div>
                 <div className="stack-list" style={{ marginTop: '24px' }}>
                   {auditLogs.slice(0, 4).map((log, index) => (
-                    <article key={log.id || index} className="stack-list__item" style={{ background: 'var(--surface-sunken)', border: '1px solid var(--line-soft)', padding: '16px', borderRadius: '12px', marginBottom: '12px' }}>
+                    <article key={log.id || index} className="stack-list__item" style={{ background: 'var(--cv-surface-2)', border: '1px solid var(--cv-line-soft)', padding: '16px', borderRadius: '12px', marginBottom: '12px' }}>
                       <strong style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>{log.action || log.event_type || log.event || 'Administrative event'}</strong>
                       <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.7 }}>{log.description || log.resource || 'Audit record captured.'}</p>
                     </article>
@@ -720,13 +722,13 @@ export default function AdminPage() {
                 <AnimatedButton className="button button--primary" onClick={handleSimulationRun}>Run Simulation</AnimatedButton>
                 <AnimatedButton className="button button--ghost" onClick={refreshTurnout}>Refresh Turnout</AnimatedButton>
                 {simulationResult && (
-                  <div style={{ fontSize: '0.9rem', color: 'var(--ink-soft)' }}>
+                  <div style={{ fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
                     Votes: <strong>{simulationResult.projectedVotes}</strong> | Capacity/hr: <strong>{simulationResult.capacityPerHour}</strong> | Hours: <strong>{simulationResult.estimatedHoursRequired}</strong>
                   </div>
                 )}
               </div>
               {turnoutMetrics && (
-                <p style={{ marginTop: '12px', fontSize: '0.9rem', color: 'var(--ink-soft)' }}>
+                <p style={{ marginTop: '12px', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
                   Live turnout: <strong>{Number(turnoutMetrics.turnoutPct || 0).toFixed(2)}%</strong> | Registered: <strong>{turnoutMetrics.registeredVoters || 0}</strong> | Votes cast: <strong>{turnoutMetrics.votesCast || 0}</strong>
                 </p>
               )}
@@ -745,13 +747,13 @@ export default function AdminPage() {
             <StaggerContainer className="stats-grid" style={{ marginBottom: '32px' }}>
               {[
                 { label: 'Total Students', value: registrations?.summary?.totalStudents ?? '—', color: 'inherit' },
-                { label: 'Registered', value: registrations?.summary?.totalRegistered ?? '—', color: 'var(--brand)' },
+                { label: 'Registered', value: registrations?.summary?.totalRegistered ?? '—', color: 'var(--cv-brand-700)' },
                 { label: 'Pending Approval', value: registrations?.summary?.pendingApproval ?? '—', color: 'var(--warning, #f59e0b)' },
-                { label: 'Not Registered', value: registrations?.summary?.notRegistered ?? '—', color: 'var(--success)' },
+                { label: 'Not Registered', value: registrations?.summary?.notRegistered ?? '—', color: 'var(--cv-success-700)' },
               ].map(({ label, value, color }) => (
                 <StaggerItem key={label}>
                   <article className="surface-card stat-card" style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                    <span style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>{label}</span>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>{label}</span>
                     <strong style={{ fontSize: '2rem', marginTop: '8px', color }}>{value}</strong>
                   </article>
                 </StaggerItem>
@@ -777,7 +779,7 @@ export default function AdminPage() {
                 onChange={(e) => setBulkInput(e.target.value)}
               />
               {bulkResult && (
-                <p style={{ marginTop: '10px', fontSize: '0.9rem', color: 'var(--ink-soft)' }}>
+                <p style={{ marginTop: '10px', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
                   Processed. Created: <strong>{bulkResult.createdCount ?? bulkResult.summary?.valid ?? 0}</strong> | Rejected: <strong>{bulkResult.rejectedCount ?? bulkResult.summary?.errors ?? 0}</strong>
                 </p>
               )}
@@ -847,8 +849,8 @@ export default function AdminPage() {
                             <td>
                               <span style={{
                                 padding: '3px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 700,
-                                background: reg.status === 'active' ? 'var(--success-soft)' : reg.status === 'pending' ? 'rgba(245,158,11,0.12)' : 'var(--surface-sunken)',
-                                color: reg.status === 'active' ? 'var(--success)' : reg.status === 'pending' ? '#d97706' : 'inherit',
+                                background: reg.status === 'active' ? 'var(--cv-brand-soft)' : reg.status === 'pending' ? 'rgba(245,158,11,0.12)' : 'var(--cv-surface-2)',
+                                color: reg.status === 'active' ? 'var(--cv-success-700)' : reg.status === 'pending' ? '#d97706' : 'inherit',
                               }}>
                                 {(reg.status || 'pending').toUpperCase()}
                               </span>
@@ -863,7 +865,7 @@ export default function AdminPage() {
                                   {approving[reg.voter_id] ? 'Approving…' : 'Approve'}
                                 </AnimatedButton>
                               ) : (
-                                <span style={{ color: 'var(--success)', fontWeight: 600, fontSize: '0.85rem' }}>✓ Active</span>
+                                <span style={{ color: 'var(--cv-success-700)', fontWeight: 600, fontSize: '0.85rem' }}>✓ Active</span>
                               )}
                             </td>
                           </motion.tr>
@@ -881,7 +883,7 @@ export default function AdminPage() {
                 <div style={{ marginBottom: '24px' }}>
                   <p className="section-kicker">Outreach needed</p>
                   <h2 style={{ margin: 0 }}>Students Not Yet Registered</h2>
-                  <p style={{ color: 'var(--ink-soft)', fontSize: '0.9rem', marginTop: '4px' }}>
+                  <p style={{ color: 'var(--cv-ink-soft)', fontSize: '0.9rem', marginTop: '4px' }}>
                     Showing up to 20 students from the student database who have no voter registration.
                   </p>
                 </div>
@@ -939,12 +941,12 @@ export default function AdminPage() {
             <AnimatePresence>
             {isCreating && (
               <motion.form 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
                 className="surface-card form-card" 
                 onSubmit={handleCreateElection} 
-                style={{ marginBottom: '40px', background: 'var(--surface-sunken)', border: '1px solid var(--line-soft)', padding: '32px', borderRadius: '16px', overflow: 'hidden' }}
+                style={{ marginBottom: '40px', background: 'var(--cv-surface-2)', border: '1px solid var(--cv-line-soft)', padding: '32px', borderRadius: '16px', overflow: 'hidden' }}
               >
                 <div className="field-grid" style={{ marginBottom: '24px' }}>
                   <label>
@@ -1013,8 +1015,8 @@ export default function AdminPage() {
                     <td>
                       <span style={{ 
                         padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600,
-                        background: election.status === 'active' ? 'var(--success-soft)' : 'var(--surface-sunken)',
-                        color: election.status === 'active' ? 'var(--success)' : 'inherit'
+                        background: election.status === 'active' ? 'var(--cv-brand-soft)' : 'var(--cv-surface-2)',
+                        color: election.status === 'active' ? 'var(--cv-success-700)' : 'inherit'
                       }}>
                         {election.status.toUpperCase()}
                       </span>
@@ -1038,7 +1040,7 @@ export default function AdminPage() {
                         </AnimatedButton>
                       ) : null}
                       {election.status === 'certified' ? (
-                        <span className="detail-inline" style={{ color: 'var(--success)', fontWeight: 600 }}>✅ Certified</span>
+                        <span className="detail-inline" style={{ color: 'var(--cv-success-700)', fontWeight: 600 }}>✅ Certified</span>
                       ) : null}
                       <AnimatedButton className="button button--ghost button--inline" onClick={() => handleApprovePendingStatus(election.election_id)}>
                         Approve Pending
@@ -1093,7 +1095,7 @@ export default function AdminPage() {
                   <td>{candidate.party_name || 'Independent'}</td>
                   <td>{candidate.district_id || 'NA'}</td>
                   <td>
-                    <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, background: 'var(--surface-sunken)' }}>
+                    <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, background: 'var(--cv-surface-2)' }}>
                       {candidate.status || 'Pending'}
                     </span>
                   </td>
@@ -1133,7 +1135,7 @@ export default function AdminPage() {
                   <td style={{ fontFamily: 'monospace', opacity: 0.7 }}>{voter.voter_id || voter.id}</td>
                   <td>{voter.district_id || voter.district || 'NA'}</td>
                   <td>
-                    <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, background: 'var(--success-soft)', color: 'var(--success)' }}>
+                    <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, background: 'var(--cv-brand-soft)', color: 'var(--cv-success-700)' }}>
                       {voter.status || 'Active'}
                     </span>
                   </td>
@@ -1225,7 +1227,7 @@ export default function AdminPage() {
               </div>
 
               {queueSnapshot && (
-                <div style={{ marginTop: '16px', fontSize: '0.9rem', color: 'var(--ink-soft)' }}>
+                <div style={{ marginTop: '16px', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
                   Pending overrides: <strong>{queueSnapshot.pendingOverrides || 0}</strong> | Active tokens: <strong>{queueSnapshot.activeTokens || 0}</strong> | Attempts: <strong>{queueSnapshot.attempts?.length || 0}</strong>
                 </div>
               )}
@@ -1403,13 +1405,13 @@ export default function AdminPage() {
                 <AnimatedButton className="button button--ghost button--inline" onClick={handleLoadCustody}>Load Chain</AnimatedButton>
               </div>
 
-              <div style={{ marginTop: '14px', maxHeight: '220px', overflowY: 'auto', borderTop: '1px solid var(--line-soft)', paddingTop: '12px' }}>
+              <div style={{ marginTop: '14px', maxHeight: '220px', overflowY: 'auto', borderTop: '1px solid var(--cv-line-soft)', paddingTop: '12px' }}>
                 {custodySnapshot.length === 0 ? (
-                  <p style={{ margin: 0, color: 'var(--ink-muted)' }}>No custody events loaded.</p>
+                  <p style={{ margin: 0, color: 'var(--cv-ink-muted)' }}>No custody events loaded.</p>
                 ) : custodySnapshot.map((event) => (
-                  <article key={event.custody_event_id || event.event_hash} style={{ padding: '8px 0', borderBottom: '1px solid var(--line-soft)' }}>
+                  <article key={event.custody_event_id || event.event_hash} style={{ padding: '8px 0', borderBottom: '1px solid var(--cv-line-soft)' }}>
                     <strong style={{ fontSize: '0.85rem' }}>{event.event_type}</strong>
-                    <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--ink-soft)' }}>
+                    <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--cv-ink-soft)' }}>
                       {new Date(event.created_at).toLocaleString()} | hash {String(event.event_hash || '').slice(0, 12)}...
                     </p>
                   </article>
@@ -1476,7 +1478,7 @@ export default function AdminPage() {
               </div>
 
               {eligibilitySnapshot && (
-                <p style={{ marginTop: '12px', fontSize: '0.9rem', color: 'var(--ink-soft)' }}>
+                <p style={{ marginTop: '12px', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
                   Evaluated: <strong>{eligibilitySnapshot.totalEvaluated || 0}</strong> | Eligible: <strong>{eligibilitySnapshot.eligible || 0}</strong> | Ineligible: <strong>{eligibilitySnapshot.ineligible || 0}</strong>
                 </p>
               )}
@@ -1490,15 +1492,15 @@ export default function AdminPage() {
             </div>
             {fieldOpsResult ? (
               <>
-                <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
+                <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: 'var(--cv-ink-muted)' }}>
                   {fieldOpsResult.title} · {new Date(fieldOpsResult.at).toLocaleTimeString()}
                 </p>
-                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.8rem', fontFamily: 'monospace', background: 'var(--surface-sunken)', border: '1px solid var(--line-soft)', padding: '12px', borderRadius: '10px' }}>
+                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.8rem', fontFamily: 'monospace', background: 'var(--cv-surface-2)', border: '1px solid var(--cv-line-soft)', padding: '12px', borderRadius: '10px' }}>
                   {JSON.stringify(fieldOpsResult.payload, null, 2)}
                 </pre>
               </>
             ) : (
-              <p style={{ margin: 0, color: 'var(--ink-muted)' }}>Run a field operation to preview live API payloads here.</p>
+              <p style={{ margin: 0, color: 'var(--cv-ink-muted)' }}>Run a field operation to preview live API payloads here.</p>
             )}
           </div>
         </motion.div>
@@ -1535,7 +1537,7 @@ export default function AdminPage() {
                   animate={{ opacity: 1 }}
                   transition={{ delay: Math.min(index * 0.05, 0.5) }}
                 >
-                  <td><span style={{ padding: '4px 8px', borderRadius: '4px', background: 'var(--surface-sunken)', fontSize: '0.75rem', fontWeight: 600 }}>{log.action || log.event_type || log.event || 'Event'}</span></td>
+                  <td><span style={{ padding: '4px 8px', borderRadius: '4px', background: 'var(--cv-surface-2)', fontSize: '0.75rem', fontWeight: 600 }}>{log.action || log.event_type || log.event || 'Event'}</span></td>
                   <td style={{ fontFamily: 'monospace', opacity: 0.7 }}>{log.user_id || log.actor || 'System'}</td>
                   <td style={{ fontSize: '0.9rem' }}>{log.description || log.resource || 'Audit log entry'}</td>
                 </motion.tr>

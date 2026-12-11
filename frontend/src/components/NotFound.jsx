@@ -12,14 +12,14 @@ export default function NotFound() {
         animate={{ rotate: 0, scale: 1, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 100 }}
       >
-        <span style={{ fontSize: 'clamp(6rem, 15vw, 10rem)', fontWeight: 900, color: 'var(--brand)', opacity: 0.1, position: 'absolute', zIndex: -1, left: '50%', top: '45%', transform: 'translate(-50%, -50%)' }}>
+        <span style={{ fontSize: 'clamp(6rem, 15vw, 10rem)', fontWeight: 900, color: 'var(--cv-brand-700)', opacity: 0.1, position: 'absolute', zIndex: -1, left: '50%', top: '45%', transform: 'translate(-50%, -50%)' }}>
           404
         </span>
       </motion.div>
       
       <FadeInUp>
         <h1 style={{ fontSize: 'var(--text-4xl)', fontWeight: 800 }}>Lost in the cluster?</h1>
-        <p style={{ color: "var(--ink-soft)", marginBottom: 32, fontSize: 'var(--text-lg)' }}>
+        <p style={{ color: "var(--cv-ink-soft)", marginBottom: 32, fontSize: 'var(--cv-text-lg)' }}>
           The document or precinct you are trying to access doesn&apos;t exist.
         </p>
         <div style={{ display: 'flex', gap: '16px', justifyContent: 'center' }}>

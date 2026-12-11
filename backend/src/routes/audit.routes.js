@@ -16,18 +16,18 @@ router.get('/', authenticate, authorize('admin', 'observer'), async (req, res) =
             startDate,
             endDate,
             limit = 100,
-            skip = 0,
+            offset = 0,
         } = req.query;
 
         // Build query
         const query = {};
 
         if (eventType) {
-            query.eventType = eventType;
+            query.event_type = eventType;
         }
 
         if (userId) {
-            query.userId = userId;
+            query.user_id = userId;
         }
 
         if (startDate || endDate) {
@@ -36,11 +36,11 @@ router.get('/', authenticate, authorize('admin', 'observer'), async (req, res) =
             if (endDate) query.timestamp.$lte = new Date(endDate);
         }
 
-        // Execute query with pagination
+        // Execute query with pagination (Mongoose)
         const logs = await AuditLog.find(query)
             .sort({ timestamp: -1 })
             .limit(parseInt(limit))
-            .skip(parseInt(skip))
+            .skip(parseInt(offset))
             .lean();
 
         const total = await AuditLog.countDocuments(query);
@@ -51,8 +51,8 @@ router.get('/', authenticate, authorize('admin', 'observer'), async (req, res) =
             pagination: {
                 total,
                 limit: parseInt(limit),
-                skip: parseInt(skip),
-                hasMore: total > (parseInt(skip) + parseInt(limit)),
+                offset: parseInt(offset),
+                hasMore: total > (parseInt(offset) + parseInt(limit)),
             },
         });
     } catch (error) {
@@ -86,7 +86,7 @@ router.get('/stats', authenticate, authorize('admin'), async (req, res) => {
             ...(Object.keys(matchStage).length > 0 ? [{ $match: matchStage }] : []),
             {
                 $group: {
-                    _id: '$eventType',
+                    _id: '$event_type',
                     count: { $sum: 1 },
                     successCount: {
                         $sum: { $cond: [{ $eq: ['$success', true] }, 1, 0] },
@@ -137,7 +137,7 @@ router.get('/voter/:voterId', authenticate, authorize('admin'), async (req, res)
 
         const logs = await AuditLog.find({
             $or: [
-                { userId: voterId },
+                { user_id: voterId },
                 { 'metadata.voterId': voterId },
             ],
         })
@@ -179,19 +179,19 @@ router.post('/', authenticate, async (req, res) => {
         } = req.body;
 
         const auditLog = await AuditLog.create({
-            eventType,
-            userId,
-            ipAddress: ipAddress || req.ip,
-            userAgent: userAgent || req.get('user-agent'),
+            event_type: eventType,
+            user_id: userId,
+            ip_address: ipAddress || req.ip,
+            user_agent: userAgent || req.get('user-agent'),
             success,
             metadata,
-            errorMessage,
+            error_message: errorMessage,
         });
 
         res.status(201).json({
             success: true,
             message: 'Audit log created',
-            logId: auditLog._id,
+            logId: auditLog.event_id || auditLog._id,
         });
     } catch (error) {
         console.error('Error creating audit log:', error);
@@ -231,12 +231,12 @@ router.post('/alerts', async (req, res) => {
             detectedAt,
         } = req.body;
 
-        // Persist as audit log in MongoDB
+        // Persist as audit log (Mongoose)
         const auditLog = await AuditLog.create({
-            eventType: alertType || 'FRAUD_DETECTED',
-            userId: voterId || 'ml-service',
-            ipAddress: req.ip,
-            userAgent: 'ml-kafka-consumer',
+            event_type: alertType || 'FRAUD_DETECTED',
+            user_id: voterId || 'ml-service',
+            ip_address: req.ip,
+            user_agent: 'ml-kafka-consumer',
             success: false,
             metadata: {
                 voteId,
@@ -248,14 +248,14 @@ router.post('/alerts', async (req, res) => {
                 anomalyScore,
                 detectedAt,
             },
-            errorMessage: reason,
+            error_message: reason,
         });
 
         // Broadcast alert to all connected WebSocket clients (dashboards)
         try {
             const { broadcastMessage } = require('../services/websocket.service.js');
             broadcastMessage('FRAUD_ALERT', {
-                alertId: auditLog._id,
+                alertId: auditLog.event_id || auditLog._id,
                 severity,
                 alertType,
                 voterId,
@@ -273,7 +273,7 @@ router.post('/alerts', async (req, res) => {
         res.status(201).json({
             success: true,
             message: 'Alert recorded and broadcasted',
-            alertId: auditLog._id,
+            alertId: auditLog.event_id || auditLog._id,
         });
     } catch (error) {
         console.error('Error recording fraud alert:', error);

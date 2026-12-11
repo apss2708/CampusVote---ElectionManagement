@@ -19,7 +19,7 @@ export default class ErrorBoundary extends React.Component {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', textAlign: 'center', padding: '20px' }}>
           <h1 style={{ fontSize: '2rem', fontWeight: 800, margin: '0' }}>Something went wrong</h1>
-          <p style={{ marginTop: '16px', color: 'var(--ink-muted)' }}>An unexpected error occurred. Please try refreshing the page.</p>
+          <p style={{ marginTop: '16px', color: 'var(--cv-ink-muted)' }}>An unexpected error occurred. Please try refreshing the page.</p>
           <button 
             onClick={() => window.location.reload()} 
             style={{ marginTop: '24px' }} 

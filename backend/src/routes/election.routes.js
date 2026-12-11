@@ -5,6 +5,7 @@ const resultsService = require('../services/resultsService.js');
 const eligibilityService = require('../services/eligibilityService.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const { csrfProtection } = require('../middleware/csrf.middleware.js');
+const { validateElectionCreate, validateElectionStatus, handleValidationErrors } = require('../middleware/validation.middleware.js');
 const { sequelize } = require('../db/index.js');
 const logger = require('../utils/logger.js');
 const { getQualifiedTableName } = require('../contexts/context.config.js');
@@ -239,7 +240,7 @@ router.get('/:id/eligibility/:voterId', authenticate, authorize('admin', 'observ
 /**
  * POST /api/v1/elections
  */
-router.post('/', authenticate, authorize('admin'), csrfProtection, async (req, res) => {
+router.post('/', authenticate, authorize('admin'), csrfProtection, validateElectionCreate, handleValidationErrors, async (req, res) => {
     try {
         const electionName = req.body.electionName || req.body.election_name || req.body.name;
         const electionType = req.body.electionType || req.body.election_type || req.body.type;
@@ -400,7 +401,7 @@ router.delete('/:id', authenticate, authorize('admin'), csrfProtection, async (r
 /**
  * PUT /api/v1/elections/:id/status
  */
-router.put('/:id/status', authenticate, authorize('admin'), csrfProtection, async (req, res) => {
+router.put('/:id/status', authenticate, authorize('admin'), csrfProtection, validateElectionStatus, handleValidationErrors, async (req, res) => {
     try {
         const requested = normalizeStatusInput(req.body.status);
         if (!requested) {

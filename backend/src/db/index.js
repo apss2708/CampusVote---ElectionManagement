@@ -3,20 +3,19 @@ const pg = require('pg');
 const mongoose = require('mongoose');
 const { createClient } = require('redis');
 const dotenv = require('dotenv');
-const { CONTEXT_SCHEMAS } = require('../contexts/context.config.js');
 
 dotenv.config({ path: require('path').resolve(__dirname, '../../.env') });
 
-// PostgreSQL Connection with Sequelize (ORM)
+// PostgreSQL Connection — supports both DATABASE_URL (Neon/Supabase) and individual env vars
+const DATABASE_URL = process.env.DATABASE_URL || null;
+
 let sequelizeOptions = {
-    host: process.env.POSTGRES_HOST || 'localhost',
-    port: process.env.POSTGRES_PORT || 5432,
     dialect: 'postgres',
     dialectModule: pg,
     logging: process.env.NODE_ENV === 'development' ? console.log : false,
     pool: {
-        max: 20,
-        min: 5,
+        max: 10,
+        min: 0,
         acquire: 30000,
         idle: 10000,
     },
@@ -27,16 +26,32 @@ let sequelizeOptions = {
     },
 };
 
-const forceSqlite = String(process.env.USE_SQLITE || '').toLowerCase() === 'true';
-const useSqlite = forceSqlite || (process.env.NODE_ENV === 'development' && !process.env.POSTGRES_HOST);
+// Neon and other cloud Postgres providers require SSL
+if (DATABASE_URL) {
+    sequelizeOptions.url = DATABASE_URL;
+    sequelizeOptions.dialectOptions = {
+        ssl: {
+            require: true,
+            rejectUnauthorized: false,
+        },
+    };
+} else {
+    sequelizeOptions.host = process.env.POSTGRES_HOST || 'localhost';
+    sequelizeOptions.port = process.env.POSTGRES_PORT || 5432;
+    sequelizeOptions.database = process.env.POSTGRES_DB || 'election_db';
+    sequelizeOptions.username = process.env.POSTGRES_USER || 'election_admin';
+    sequelizeOptions.password = process.env.POSTGRES_PASSWORD || 'changeme_secure_password';
+}
 
-// Use SQLite as fallback for development if Postgres is not available
+const forceSqlite = String(process.env.USE_SQLITE || '').toLowerCase() === 'true';
+const useSqlite = forceSqlite || (process.env.NODE_ENV === 'development' && !DATABASE_URL && !process.env.POSTGRES_HOST);
+
 if (useSqlite) {
     console.log('⚠️  Using SQLite for development...');
     sequelizeOptions = {
         dialect: 'sqlite',
         storage: process.env.SQLITE_STORAGE || './election_db.sqlite',
-        logging: console.log,
+        logging: false,
         define: {
             timestamps: true,
             underscored: true,
@@ -46,15 +61,15 @@ if (useSqlite) {
 }
 
 const sequelize = new Sequelize(
-    process.env.POSTGRES_DB || 'election_db',
-    process.env.POSTGRES_USER || 'election_admin',
-    process.env.POSTGRES_PASSWORD || 'changeme_secure_password',
+    DATABASE_URL ? undefined : (process.env.POSTGRES_DB || 'election_db'),
+    DATABASE_URL ? undefined : (process.env.POSTGRES_USER || 'election_admin'),
+    DATABASE_URL ? undefined : (process.env.POSTGRES_PASSWORD || 'changeme_secure_password'),
     sequelizeOptions
 );
 
 const postgresEnabled = !useSqlite;
 
-// MongoDB Connection with Mongoose
+// MongoDB Connection with Mongoose — supports MongoDB Atlas URI
 const mongoURI = process.env.MONGODB_URI || `mongodb://${process.env.MONGODB_USER || 'mongo_admin'}:${process.env.MONGODB_PASSWORD || 'changeme_mongo_password'}@${process.env.MONGODB_HOST || 'localhost'}:${process.env.MONGODB_PORT || 27017}/${process.env.MONGODB_DB || 'election_logs'}?authSource=admin`;
 
 mongoose.set('strictQuery', false);
@@ -63,42 +78,50 @@ const connectMongoDB = async () => {
     try {
         await mongoose.connect(mongoURI, {
             maxPoolSize: 10,
-            serverSelectionTimeoutMS: 5000,
+            serverSelectionTimeoutMS: 10000,
             socketTimeoutMS: 45000,
         });
         console.log('✅ MongoDB connected successfully');
     } catch (error) {
         console.error('❌ MongoDB connection error:', error.message);
-        throw error;
+        if (process.env.NODE_ENV === 'production') {
+            throw error;
+        } else {
+            console.warn('⚠️  MongoDB failed (dev context preserved)');
+        }
     }
 };
 
-// Redis Connection for Caching
-const redisClient = createClient({
-    socket: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: process.env.REDIS_PORT || 6379,
-        connectTimeout: 2000,
-    },
-    password: process.env.REDIS_PASSWORD,
-});
+// Redis Connection for Caching — supports Upstash REST URL or direct Redis
+const REDIS_URL = process.env.REDIS_URL || null;
+
+const redisClient = REDIS_URL
+    ? createClient({ url: REDIS_URL })
+    : createClient({
+        socket: {
+            host: process.env.REDIS_HOST || 'localhost',
+            port: process.env.REDIS_PORT || 6379,
+            connectTimeout: 2000,
+        },
+        password: process.env.REDIS_PASSWORD,
+    });
 
 redisClient.on('error', (err) => {
     if (process.env.NODE_ENV !== 'development') {
         console.error('Redis Client Error:', err);
     }
 });
-redisClient.on('connect', () => console.log('✅ Redis connected successfully'));
 
 const connectRedis = async () => {
     try {
         await redisClient.connect();
+        console.log('✅ Redis connected successfully');
     } catch (error) {
-        if (process.env.NODE_ENV !== 'development') {
+        if (process.env.NODE_ENV === 'development') {
+            console.warn('⚠️  Redis connection failed (optional in development)');
+        } else {
             console.error('❌ Redis connection error:', error.message);
             throw error;
-        } else {
-            console.warn('⚠️  Redis connection failed (optional in development)');
         }
     }
 };
@@ -795,26 +818,22 @@ const ensureSchemaCompatibility = async () => {
 
     if (dialect === 'postgres') {
         const schemaToTables = {
-            [CONTEXT_SCHEMAS.voter]: ['voters', 'students'],
-            [CONTEXT_SCHEMAS.election]: [
+            voter: ['voters', 'students'],
+            election: [
                 'elections',
                 'candidates',
                 'poll_approvals',
                 'candidate_applications',
                 'polling_booths',
-                'supervisor_assignments',
-                'booth_device_assignments',
             ],
-            [CONTEXT_SCHEMAS.vote]: [
+            vote: [
                 'voting_records',
                 'vote_nonces',
                 'outbox_events',
                 'dead_letter_events',
                 'vote_saga_status',
-                'booth_sessions',
                 'ballot_tokens',
                 'manual_override_requests',
-                'vote_attempts',
                 'custody_events',
             ],
         };
@@ -832,17 +851,15 @@ const ensureSchemaCompatibility = async () => {
             await sequelize.query(`CREATE SCHEMA IF NOT EXISTS "${schemaName}"`);
             for (const tableName of tables) {
                 if (!(await publicTableExists(tableName))) {
-                    console.warn(`⚠️ Skipping context view ${schemaName}.${tableName} because public.${tableName} does not exist yet`);
                     continue;
                 }
-
                 await sequelize.query(`
                     CREATE OR REPLACE VIEW "${schemaName}"."${tableName}" AS
                     SELECT * FROM public."${tableName}"
                 `);
             }
         }
-        console.log(`✅ Bounded context schemas/views ensured: ${Object.values(CONTEXT_SCHEMAS).join(', ')}`);
+        console.log('✅ Bounded context schemas/views ensured');
     }
 };
 
@@ -873,7 +890,6 @@ const ensureBootstrapAdmin = async () => {
     console.log(`✅ Bootstrapped admin user '${username}' from environment`);
 };
 
-// Test PostgreSQL connection (skipped when running on SQLite)
 const testPostgresConnection = async () => {
     if (!postgresEnabled) {
         console.log('ℹ️  PostgreSQL disabled (SQLite mode) — skipping connection test');
@@ -888,11 +904,9 @@ const testPostgresConnection = async () => {
     }
 };
 
-// Initialize all database connections
 const initializeDatabases = async () => {
     console.log('🔌 Initializing database connections...');
 
-    // Postgres is usually required for core functionality
     await testPostgresConnection();
     await ensureSchemaCompatibility();
 
@@ -900,44 +914,33 @@ const initializeDatabases = async () => {
         if (value === undefined || value === null) return defaultValue;
         return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
     };
-    const useBoundedContexts = isTruthy(process.env.USE_BOUNDED_CONTEXTS, true);
-    const shouldRunSequelizeSync = sequelize.getDialect() === 'sqlite' || !useBoundedContexts;
+    const shouldRunSequelizeSync = sequelize.getDialect() === 'sqlite';
 
     if (process.env.NODE_ENV === 'development') {
         if (shouldRunSequelizeSync) {
             await sequelize.sync();
             console.log('✅ Sequelize models synced');
-        } else {
-            console.log('ℹ️ Sequelize sync skipped in bounded-context mode (dev)');
         }
-
-        console.log('🚀 Starting MongoDB and Redis connections in background (dev mode)...');
         connectMongoDB().catch(() => console.warn('⚠️ MongoDB failed (dev context preserved)'));
         connectRedis().catch(() => console.warn('⚠️ Redis failed (dev context preserved)'));
     } else {
         if (shouldRunSequelizeSync) {
             await sequelize.sync();
             console.log('✅ Sequelize models synced');
-        } else {
-            console.log('ℹ️ Sequelize sync skipped in bounded-context mode');
         }
         await connectMongoDB();
         await connectRedis();
     }
 
     await ensureBootstrapAdmin();
-
     console.log('✅ Database initialization sequence completed');
 };
 
-// Close all connections gracefully
 const closeDatabases = async () => {
     console.log('🔌 Closing database connections...');
-
     await sequelize.close();
     await mongoose.connection.close();
     await redisClient.quit();
-
     console.log('✅ All database connections closed');
 };
 

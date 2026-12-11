@@ -4,6 +4,7 @@ const fabricService = require('../services/fabricService.js');
 const { Voter, VotingRecord, Election } = require('../models/index.js');
 const { voteLimiter, resultsLimiter, verifyLimiter } = require('../middleware/rateLimit.middleware.js');
 const { authenticate } = require('../middleware/auth.middleware.js');
+const { validateVoteCast, handleValidationErrors } = require('../middleware/validation.middleware.js');
 const logger = require('../utils/logger.js');
 const { publishTelemetry } = require('../services/kafkaProducer.js');
 const { broadcastMessage } = require('../services/websocket.service.js');
@@ -68,7 +69,7 @@ router.post('/sos', authenticate, async (req, res) => {
  * POST /api/v1/votes/cast
  * Cast a vote
  */
-router.post('/cast', voteLimiter, async (req, res) => {
+router.post('/cast', voteLimiter, validateVoteCast, handleValidationErrors, async (req, res) => {
     logger.info('VOTE_CAST_REQUEST', {
         voterId: req.body.voterId,
         electionId: req.body.electionId,
