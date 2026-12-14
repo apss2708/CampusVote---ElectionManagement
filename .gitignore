@@ -3,4 +3,13 @@ node_modules
 *.sqlite3
 __pycache__/
 *.pyc
+
+# Environment files — never commit. Templates stay tracked via !*.example
+.env
 .env.local
+.env.*.local
+backend/.env
+frontend/.env
+!*.env.example
+!backend/.env.example
+!frontend/.env.example

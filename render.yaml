@@ -1,0 +1,41 @@
+# Render Blueprint — CampusVote backend
+# Render scans the repo ROOT for render.yaml, so this file lives here.
+# The actual server is in ./backend
+services:
+  - type: web
+    name: campusvote-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      # Set this to your real Vercel domain after the frontend is deployed
+      - key: CORS_ORIGIN
+        value: https://campusvote.vercel.app
+      # --- Databases (from Neon / MongoDB Atlas / Upstash dashboards) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      # --- Security (generate your own values!) ---
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_MASTER_KEY
+        generateValue: true
+      # --- Admin bootstrap (first boot creates this admin) ---
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_EMAIL
+        value: admin@campusvote.local
+      - key: USE_SQLITE
+        value: "false"

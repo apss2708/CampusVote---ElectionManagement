@@ -7,17 +7,29 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env'
 
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 
-// Database connection configuration
-const pool = new Pool({
-    host: process.env.POSTGRES_HOST || 'localhost',
-    port: process.env.POSTGRES_PORT || 5432,
-    database: process.env.POSTGRES_DB || 'election_db',
-    user: process.env.POSTGRES_USER || 'election_admin',
-    password: process.env.POSTGRES_PASSWORD || 'changeme_secure_password',
-    max: 20,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 2000,
-});
+// Database connection configuration.
+// Supports a full DATABASE_URL (Neon/Supabase style) as well as the
+// individual POSTGRES_* variables used for local development.
+const pool = new Pool(
+    process.env.DATABASE_URL
+        ? {
+            connectionString: process.env.DATABASE_URL,
+            ssl: { rejectUnauthorized: false },
+            max: 20,
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 10000,
+        }
+        : {
+            host: process.env.POSTGRES_HOST || 'localhost',
+            port: process.env.POSTGRES_PORT || 5432,
+            database: process.env.POSTGRES_DB || 'election_db',
+            user: process.env.POSTGRES_USER || 'election_admin',
+            password: process.env.POSTGRES_PASSWORD || 'changeme_secure_password',
+            max: 20,
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 2000,
+        }
+);
 
 const isTruthy = (value, defaultValue = false) => {
     if (value === undefined || value === null) return defaultValue;

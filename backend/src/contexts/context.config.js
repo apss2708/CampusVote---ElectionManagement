@@ -1,7 +1,17 @@
+/**
+ * Postgres schema used for each bounded context.
+ *
+ * These default to `public` because that is where sequelize.sync() creates
+ * the tables. Earlier revisions pointed them at dedicated `*_service`
+ * schemas that only held *views* over the public tables; that arrangement
+ * cannot be bootstrapped by sync() (it tries to CREATE TABLE / index the
+ * view) and gave no real isolation. Set the env vars to a custom schema
+ * name if you maintain that layout yourself.
+ */
 const CONTEXT_SCHEMAS = {
-    voter: process.env.VOTER_CONTEXT_SCHEMA || 'voter_service',
-    election: process.env.ELECTION_CONTEXT_SCHEMA || 'election_service',
-    vote: process.env.VOTE_CONTEXT_SCHEMA || 'vote_service',
+    voter: process.env.VOTER_CONTEXT_SCHEMA || 'public',
+    election: process.env.ELECTION_CONTEXT_SCHEMA || 'public',
+    vote: process.env.VOTE_CONTEXT_SCHEMA || 'public',
 };
 
 const TABLE_CONTEXT_MAP = {

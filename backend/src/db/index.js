@@ -131,7 +131,17 @@ const ensureSchemaCompatibility = async () => {
     const dialect = sequelize.getDialect();
 
     const ensureColumn = async (tableName, columnName, definition) => {
-        const table = await qi.describeTable(tableName);
+        let table;
+        try {
+            table = await qi.describeTable(tableName);
+        } catch (error) {
+            // The table lives in a bounded-context schema (voter_service,
+            // election_service, vote_service) or does not exist yet.
+            // sequelize.sync() has already created it from the model, so
+            // there is nothing left to reconcile here.
+            console.warn(`⚠️  Skipping column check for ${tableName}: ${error.message}`);
+            return;
+        }
         if (!table[columnName]) {
             await qi.addColumn(tableName, columnName, definition);
             console.log(`✅ Added missing column ${tableName}.${columnName}`);
@@ -904,30 +914,88 @@ const testPostgresConnection = async () => {
     }
 };
 
+/**
+ * Creates the bounded-context schemas if they are configured to something
+ * other than `public` (see contexts/context.config.js). With the default
+ * configuration every model lives in `public`, so this is a no-op — it only
+ * matters for deployments that maintain a custom schema-per-context layout.
+ */
+const ensureContextSchemas = async () => {
+    if (sequelize.getDialect() !== 'postgres') return;
+
+    const { CONTEXT_SCHEMAS } = require('../contexts/context.config.js');
+    const schemas = [...new Set(Object.values(CONTEXT_SCHEMAS).filter(Boolean))]
+        .filter((schema) => schema !== 'public');
+
+    if (schemas.length === 0) return;
+
+    for (const schema of schemas) {
+        await sequelize.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+    }
+    console.log(`✅ Context schemas ready: ${schemas.join(', ')}`);
+};
+
+/**
+ * Creates the relations that sequelize.sync() cannot order correctly on its own:
+ *
+ *   1. districts - District is registered *after* Voter/Candidate in
+ *      models/index.js, but those tables carry FKs to it, so it has to
+ *      exist before the full sync runs.
+ *   2. iot_terminals — has no Sequelize model at all, yet voting_records
+ *      declares a foreign key to it.
+ *   3. admin_users - registered even later (8th), while elections, students
+ *      and most assignment tables already reference it.
+ *
+ * Everything else is owned by a model and is created by sync() below, which
+ * guarantees the tables carry every column the models expect.
+ */
+const ensurePrerequisiteTables = async () => {
+    if (sequelize.getDialect() !== 'postgres') return;
+
+    const { District, AdminUser } = require('../models/index.js');
+    await District.sync();
+    await AdminUser.sync();
+
+    await sequelize.query(`
+        CREATE TABLE IF NOT EXISTS iot_terminals (
+            terminal_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            mac_address VARCHAR(17) UNIQUE NOT NULL,
+            district_id UUID REFERENCES districts(district_id) ON DELETE SET NULL,
+            location VARCHAR(255),
+            status VARCHAR(50) DEFAULT 'ACTIVE',
+            firmware_version VARCHAR(50),
+            last_heartbeat TIMESTAMP,
+            registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    `);
+};
+
 const initializeDatabases = async () => {
     console.log('🔌 Initializing database connections...');
 
+    // Guarantee every model is registered before we sync — server.js and
+    // db:seed both reach this point through different import orders.
+    require('../models/index.js');
+
     await testPostgresConnection();
+
+    // Create any missing model tables BEFORE reconciling columns.
+    // sequelize.sync() (without `alter`) only creates tables that do not
+    // exist yet, so it is a no-op on an established database and is what
+    // makes a brand-new database (e.g. a fresh Neon branch) bootable.
+    await ensureContextSchemas();
+    await ensurePrerequisiteTables();
+    await sequelize.sync();
+    console.log('✅ Sequelize models synced');
+
     await ensureSchemaCompatibility();
 
-    const isTruthy = (value, defaultValue = false) => {
-        if (value === undefined || value === null) return defaultValue;
-        return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
-    };
-    const shouldRunSequelizeSync = sequelize.getDialect() === 'sqlite';
-
     if (process.env.NODE_ENV === 'development') {
-        if (shouldRunSequelizeSync) {
-            await sequelize.sync();
-            console.log('✅ Sequelize models synced');
-        }
         connectMongoDB().catch(() => console.warn('⚠️ MongoDB failed (dev context preserved)'));
         connectRedis().catch(() => console.warn('⚠️ Redis failed (dev context preserved)'));
     } else {
-        if (shouldRunSequelizeSync) {
-            await sequelize.sync();
-            console.log('✅ Sequelize models synced');
-        }
         await connectMongoDB();
         await connectRedis();
     }

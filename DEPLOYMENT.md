@@ -1,173 +1,244 @@
-# CampusVote — Free Deployment Guide
+# CampusVote — Free Deployment Guide ($0/month)
 
-Deploy CampusVote online for **$0/month** using Vercel + Render + Neon + MongoDB Atlas + Upstash.
-
-## Architecture
+Deploy CampusVote online using **Vercel** (frontend) + **Render** (backend) +
+**Neon** (PostgreSQL) + **MongoDB Atlas** (audit logs) + **Upstash Redis**
+(results cache). No credit card needed for any of them.
 
 ```
-Voters/Admins → Vercel (Frontend, free) → Render (Backend API, free) →
-  → Neon (PostgreSQL, free) + MongoDB Atlas (free) + Upstash Redis (free)
+Voters / Admins
+   │
+   ▼
+Vercel  ── static React app (free)
+   │  VITE_API_BASE_URL
+   ▼
+Render  ── Node API (free, spins down after 15 min idle)
+   │
+   ├── Neon          (Postgres: elections, voters, students, votes)
+   ├── MongoDB Atlas (audit logs)
+   └── Upstash       (Redis: results cache, rate limits)
 ```
 
-## Prerequisites
+The repo already contains everything the platforms need:
 
-- GitHub account
-- No credit card needed (all services have generous free tiers)
+| File | Purpose |
+|------|---------|
+| `render.yaml` (repo root) | Render Blueprint — Render only scans the repo root |
+| `frontend/vercel.json` | Vercel config (Vite framework, SPA rewrites, asset caching) |
+| `frontend/package-lock.json` | Lockfile so Vercel's `npm ci` works |
+| `backend/src/db/seed.js` | Idempotent demo-data seeder (`npm run db:seed`) |
+
+**You do not need to touch the database schema.** On first boot the backend
+creates every table (`sequelize.sync()`), then bootstraps the `admin` user.
 
 ---
 
-## Step 1: Push Code to GitHub
+## The plan (5 accounts, ~15 minutes)
 
-```bash
-cd /Users/ayush/CampusVote
-git init
-git add .
-git commit -m "CampusVote - ready for deployment"
-# Create a repo on GitHub, then:
-git remote add origin https://github.com/YOURUSER/campusvote.git
-git push -u origin main
+You create the accounts and paste the connection strings back to the
+assistant; the assistant wires the environment variables, triggers both
+deploys, and verifies the live site end to end.
+
+| # | Service | What to create | What to copy back |
+|---|---------|----------------|-------------------|
+| 1 | Neon | Free Postgres project | Pooled connection string |
+| 2 | MongoDB Atlas | Free M0 cluster + DB user | SRV connection string |
+| 3 | Upstash | Free Redis database | `rediss://` URL |
+| 4 | Render | Web service (from GitHub repo) | Service URL (`https://….onrender.com`) |
+| 5 | Vercel | Project (from GitHub repo) | Production URL (`https://….vercel.app`) |
+
+---
+
+## Step 1 — Neon (PostgreSQL, free)
+
+1. Go to <https://console.neon.tech> → **Sign up with GitHub**.
+2. **Create project** → name it `campusvote`.
+   - Postgres version: latest (default)
+   - Region: closest to you (default)
+3. On the project page, open **Connection string** (a.k.a. "Pooled").
+   It looks like:
+   ```
+   postgresql://neondb_owner:AbC123xyz@ep-xyz-123.us-east-2.aws.neon.tech/neondb?sslmode=require
+   ```
+4. **Copy that whole string** and paste it to the assistant.
+
+> The assistant will run the schema + demo seed against this database before
+> the first deploy, so you never have to run SQL yourself.
+
+## Step 2 — MongoDB Atlas (free M0)
+
+1. Go to <https://cloud.mongodb.com> → **Sign up** (free M0 "Shared" cluster).
+2. Build a Database → **M0** (Free) → region close to you → **Create**.
+3. **Database Access** → **Add New Database User**
+   - Authentication: Username/Password
+   - Username: `campusvote` · Password: generate one and save it
+   - Role: **Read and write to any database**
+4. **Network Access** → **Add IP Address** → **Allow Access from Anywhere**
+   (`0.0.0.0/0`). Required: Render's IPs change and the free tier has no
+   static egress list.
+5. **Overview** → **Connect** → **Connect your application** →
+   **Drivers: Node.js** → copy the SRV string:
+   ```
+   mongodb+srv://campusvote:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+   ```
+   Replace `<password>` with the password from step 3.
+6. **Paste it to the assistant.**
+
+## Step 3 — Upstash Redis (free)
+
+1. Go to <https://console.upstash.com/redis> → sign up with GitHub.
+2. **Create Database** → name `campusvote` → **Free** plan → region → Create.
+3. On the database page, copy the **Redis URL** (`rediss://…`).
+4. **Paste it to the assistant.**
+
+## Step 4 — Render (backend, free)
+
+> Do this **after** Step 1–3; the assistant will give you the exact env-var
+> values to paste.
+
+1. Go to <https://render.com> → **Sign up with GitHub**.
+2. **New** → **Web Service** → connect your GitHub repo
+   (`CampusVote---ElectionManagement`) → **Connect**.
+3. Render reads the repo's `render.yaml` Blueprint and pre-fills:
+   - Name: `campusvote-backend`
+   - Runtime: Node · Root Directory: `backend`
+   - Build: `npm install` · Start: `npm start`
+   - Health Check Path: `/health`
+   - Plan: **Free**
+   Confirm these match and click **Apply / Create Web Service**.
+4. Open **Environment** → add these values (the Blueprint pre-creates the
+   keys; some are marked *Sync: No* and show an empty input):
+
+   | Key | Value |
+   |-----|-------|
+   | `DATABASE_URL` | Neon string from Step 1 |
+   | `MONGODB_URI` | Atlas SRV string from Step 2 |
+   | `REDIS_URL` | Upstash URL from Step 3 |
+   | `ADMIN_PASSWORD` | `admin123` (so the documented login works) |
+   | `CORS_ORIGIN` | your Vercel URL from Step 5 (temporary placeholder until then) |
+
+   `JWT_SECRET` and `ENCRYPTION_MASTER_KEY` are auto-generated by the
+   Blueprint (`generateValue: true`) — leave them as they are.
+5. Save → Render builds and deploys (first build ~2–4 min).
+6. Copy your service URL, e.g. `https://campusvote-backend.onrender.com`,
+   and paste it to the assistant.
+
+### Seed the demo data (Render shell)
+
+Once the service is **Live**:
+
+1. Render dashboard → `campusvote-backend` → **Shell** tab
+2. Type: `npm run db:seed` and press Enter
+3. Expected output ends with:
+
+```
+🎉 Seed complete
+   District : K.R. Mangalam University Campus
+   Election : KRMU Student Council Elections 2026 (ACTIVE)
+   Students : 100
+   Voters   : 5
+   Admin    : admin / admin123
+   Voter    : stu0001@krmangalam.edu / Vote@1234
 ```
 
----
+The seeder is idempotent — running it twice does nothing the second time.
 
-## Step 2: Databases (5 minutes)
+## Step 5 — Vercel (frontend, free)
 
-### PostgreSQL — Neon (Free Tier)
-1. Go to [console.neon.tech](https://console.neon.tech)
-2. Create a free project
-3. Copy the **Connection String** (looks like `postgresql://user:pass@ep-xxx.neon.tech/dbname?sslmode=require`)
-4. Save it — you'll need it for Render
-
-### MongoDB — Atlas (Free Shared Cluster)
-1. Go to [cloud.mongodb.com](https://cloud.mongodb.com)
-2. Create a free M0 cluster
-3. Create a database user (username/password)
-4. Whitelist `0.0.0.0/0` (allow all IPs) for simplicity
-5. Copy the connection string (looks like `mongodb+srv://user:pass@cluster0.xxx.mongodb.net/election_logs?retryWrites=true&w=majority`)
-6. Save it
-
-### Redis — Upstash (Free Tier)
-1. Go to [console.upstash.com/redis](https://console.upstash.com/redis)
-2. Create a free Redis database
-3. Copy the REST URL (looks like `rediss://default:pass@xxx.upstash.io:6379`)
-4. Save it
-
----
-
-## Step 3: Backend — Render (Free Tier)
-
-1. Go to [render.com](https://render.com) and sign up with GitHub
-2. Click **"New"** → **"Web Service"**
-3. Connect your `campusvote` GitHub repo
-4. Configure:
-   - **Root Directory**: `backend`
-   - **Runtime**: `Node`
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start`
-5. Add Environment Variables (click "Add Environment Variable"):
-
-| Key | Value |
-|-----|-------|
-| `NODE_ENV` | `production` |
-| `PORT` | `10000` |
-| `CORS_ORIGIN` | `https://campusvote.vercel.app` (get this after Step 4) |
-| `DATABASE_URL` | (from Neon) |
-| `MONGODB_URI` | (from MongoDB Atlas) |
-| `REDIS_URL` | (from Upstash) |
-| `JWT_SECRET` | `any-random-string-32-chars-long` |
-| `ADMIN_USERNAME` | `admin` |
-| `ADMIN_PASSWORD` | `admin123` |
-| `ADMIN_EMAIL` | `admin@campusvote.local` |
-| `USE_SQLITE` | `false` |
-
-6. Click **"Create Web Service"**
-7. Render gives you a URL like `https://campusvote-backend.onrender.com`
-
-> ⚠️ Render free tier spins down after 15 min of inactivity. First request may take 30+ seconds.
-
----
-
-## Step 4: Frontend — Vercel (Free Tier)
-
-1. Go to [vercel.com](https://vercel.com) and sign up with GitHub
-2. Click **"Add New"** → **"Project"**
-3. Import your `campusvote` repo
-4. Configure:
+1. Go to <https://vercel.com> → **Sign up with GitHub**.
+2. **Add New** → **Project** → import the same repo → **Import**.
+3. In the import screen, expand **All Settings** (do not accept defaults
+   blindly):
    - **Root Directory**: `frontend`
-   - **Framework Preset**: `Vite`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-5. Add Environment Variable:
-   - `VITE_API_BASE_URL` = `https://campusvote-backend.onrender.com` (from Step 3)
-6. Click **"Deploy"**
-7. Vercel gives you `https://campusvote.vercel.app`
+   - **Framework Preset**: Vite (auto-detected)
+   - **Build Command**: `npm run build` (default)
+   - **Output Directory**: `dist` (default)
+4. Add Environment Variable:
+   - `VITE_API_BASE_URL` = `https://campusvote-backend.onrender.com`
+     (the URL from Step 4)
+5. **Deploy** → wait for the green check (~1 min).
+6. Copy the production URL, e.g. `https://campusvote.vercel.app`, and paste
+   it to the assistant.
 
----
+## Step 6 — Connect the two (assistant does this)
 
-## Step 5: Connect Frontend → Backend
+The backend must allow the frontend's origin. The assistant sets:
 
-1. Go back to Render dashboard → your backend service → Environment Variables
-2. Set `CORS_ORIGIN` = `https://campusvote.vercel.app`
-3. Render will auto-redeploy
-
----
-
-## Step 6: Seed Demo Data
-
-The backend auto-creates the admin user and schema on first start. If you need demo voters/elections:
-
-```bash
-# Run locally first to seed, or add to Render as a one-off command
-cd backend
-npm run db:seed
 ```
+CORS_ORIGIN = https://your-site.vercel.app
+```
+
+on Render (which triggers an automatic redeploy), then verifies:
+
+- `GET https://campusvote-backend.onrender.com/health` → `{"status":"healthy"}`
+- admin login, voter login, elections and students endpoints all return 200
+- the live frontend loads with **0 console errors** and no overflow at
+  390 px and 1440 px
 
 ---
 
 ## Access Your Live Site
 
-| Role | URL | Credentials |
+| Page | URL | Credentials |
 |------|-----|-------------|
-| Landing | `https://campusvote.vercel.app` | — |
-| Voter Portal | `https://campusvote.vercel.app/voter` | `stu0001@krmangalam.edu` / `Vote@1234` |
-| Admin Dashboard | `https://campusvote.vercel.app/admin` | `admin` / `admin123` |
-| Observer Results | `https://campusvote.vercel.app/results` | — |
+| Landing | `https://<your>.vercel.app/` | — |
+| Login | `/login` | — |
+| Sign up | `/signup` | — |
+| Demo walkthrough | `/demo` | — |
+| Workspace home | `/app` | — |
+| Admin dashboard | `/app/dashboard` | `admin` / `admin123` |
+| Student management | `/app/students` | `admin` / `admin123` |
+| Voter portal | `/app/voter` | `stu0001@krmangalam.edu` / `Vote@1234` |
+| Candidate portal | `/app/candidate` | — |
+| Observer results | `/app/observer` | — |
+| Verification portal | `/app/verify` | — |
+| Create account | `/create` → `/signup` | — |
+
+Legacy URLs (`/voter`, `/dashboard`, `/verify`, …) redirect to their `/app/…`
+equivalents.
 
 ---
 
-## What Was Removed for Free Deployment
+## Free-tier caveats
 
-| Service | Removed? | Why |
-|---------|----------|-----|
-| Kafka | ✅ | No free tier, expensive to self-host |
-| Mosquitto (MQTT) | ✅ | No free tier |
-| Hyperledger Fabric | ✅ | Already removed |
-| Python ML Proxy | ✅ | No free hosting |
-| WebSocket server | ✅ | Not needed for core voting |
-| Prometheus metrics | ✅ | Not needed for production |
-
----
-
-## Cost Summary
-
-| Service | Free Tier | Paid if you outgrow |
-|---------|-----------|-------------------|
-| Vercel (Frontend) | $0 | $20/mo |
-| Render (Backend) | $0 (spins down) | $7/mo |
-| Neon (Postgres) | $0 | $19/mo |
-| MongoDB Atlas | $0 (shared) | $57/mo |
-| Upstash (Redis) | $0 | $26/mo |
-| Domain | $0 (vercel.app) | $12/year |
-| **Total** | **$0/mo** | **~$130/mo** |
-
----
+- **Render spins down** after 15 minutes with no traffic. The first request
+  after idle takes 20–40 s (cold start); subsequent requests are fast.
+- **Neon** free tier: 0.5 GB storage, 190 compute hours/month — far more
+  than a demo needs.
+- **Atlas M0**: 512 MB storage. **Upstash free**: 10,000 commands/day.
+- **Vercel**: 100 GB bandwidth/month on Hobby.
+- Total: **$0/month** on all five services.
 
 ## Troubleshooting
 
-**Backend won't start on Render?** Check Render logs — usually missing env var or DATABASE_URL without SSL.
+**Backend won't start on Render?** Check the service log. Most common cause:
+`DATABASE_URL` missing or pasted with a trailing newline/space. The Neon
+string must include `?sslmode=require`.
 
-**Frontend can't reach backend?** Verify `VITE_API_BASE_URL` in Vercel matches your Render URL exactly.
+**"relation … does not exist"?** The schema is created automatically on
+first boot — check that the boot log contains `✅ Sequelize models synced`.
+If the database already has *partial* hand-made tables, delete the Neon
+branch/database and let the backend recreate it.
 
-**CORS errors?** Add your Vercel URL to `CORS_ORIGIN` in Render env vars.
+**Frontend can't reach backend (CORS error)?** `CORS_ORIGIN` on Render must
+be exactly your Vercel origin — scheme + host, no trailing slash, no path.
+It accepts a comma-separated list if you have a preview deployment too.
 
-**Admin login fails?** Ensure `ADMIN_USERNAME` and `ADMIN_PASSWORD` are set in Render. The bootstrap runs on first deploy.
+**Login fails after deploy?** Confirm `ADMIN_PASSWORD` is set on Render and
+that you ran `npm run db:seed` in the Render shell for voter accounts.
+
+**Vercel build fails?** Root Directory must be `frontend` (the repo is a
+monorepo). The lockfile in `frontend/package-lock.json` is authoritative —
+do not delete it.
+
+**WebSockets / live updates don't connect?** Expected: `VITE_API_WS_URL` is
+not set in production, so the client silently skips the socket connection;
+everything else works over REST.
+
+## Services intentionally not used
+
+| Service | Why |
+|---------|-----|
+| Kafka, MQTT (Mosquitto) | No free tier; app degrades gracefully without them |
+| Hyperledger Fabric | Already removed from the codebase |
+| Python ML fraud proxy | No free hosting; alerts fall back to rule-based checks |
+| Prometheus / Grafana | Not needed for a demo deployment |
