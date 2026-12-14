@@ -1,0 +1,47 @@
+/* ============================================================
+   CampusVote — Observer dashboard
+   Owned by ObserverDashBoard.jsx
+
+   Cards themselves use .surface-card from primitives; this file
+   only adds the two-column dashboard grids and the chart-card
+   stacking that surface-card doesn't provide.
+   ============================================================ */
+
+/* --- Chart row (turnout trend + alert distribution) -------- */
+.observer-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--cv-space-5);
+  margin-top: var(--cv-space-7);
+}
+
+/* --- Summary row (operational summary + recent events) ----- */
+.observer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--cv-space-5);
+}
+
+/* --- Cards: stack heading above their chart / list --------- */
+.observer-chart-card,
+.observer-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cv-space-4);
+  min-width: 0;
+}
+
+/* --- Chart canvas host ------------------------------------
+   chart.js needs a positioned, bounded parent for tooltips. */
+.observer-chart-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .observer-charts,
+  .observer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

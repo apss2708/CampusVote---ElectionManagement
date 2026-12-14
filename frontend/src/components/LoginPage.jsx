@@ -1,3 +1,8 @@
+/**
+ * Login Page — CampusVote
+ * Professional civic authentication using DESIGN.md tokens
+ */
+
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { startAuthentication } from '@simplewebauthn/browser'
@@ -9,14 +14,16 @@ import {
   verifyPasskeyLogin 
 } from '../api/auth.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { FadeInUp, AnimatedButton } from './AnimationWrapper'
-import { ArrowLeft, Lock, Fingerprint, Shield } from 'lucide-react'
+import { ArrowLeft, Fingerprint, Shield, Lock } from 'lucide-react'
+import { 
+  Button, Input, Card, Alert, Badge, Tabs 
+} from './ui'
 
 export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [activeTab, setActiveTab] = useState('voter') // 'voter' or 'admin'
-  const [voterMethod, setVoterMethod] = useState('email') // 'aadhaar', 'email', 'biometric'
+  const [voterMethod, setVoterMethod] = useState('email') // 'email', 'aadhaar', 'biometric'
   
   const [adminForm, setAdminForm] = useState({ username: '', password: '' })
   const [emailForm, setEmailForm] = useState({ email: '', password: '' })
@@ -24,7 +31,7 @@ export default function LoginPage() {
   const [passkeyEmail, setPasskeyEmail] = useState('')
   
   const [status, setStatus] = useState(null)
-  const [studentFound, setStudentFound] = useState(null) // Stores student info for signup redirect
+  const [studentFound, setStudentFound] = useState(null)
 
   // Handle pre-selected method from navigation
   useEffect(() => {
@@ -129,338 +136,372 @@ export default function LoginPage() {
     }
   }
 
-  const TabButton = ({ id, label, active, onClick }) => (
-    <button 
-      type="button"
-      onClick={onClick}
-      className={`tab-link ${active ? 'is-active' : ''}`}
-      style={{
-        flex: 1,
-        padding: '12px',
-        background: 'none',
-        border: 'none',
-        borderBottom: active ? '2px solid var(--cv-brand-700)' : '2px solid transparent',
-        color: active ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)',
-        fontWeight: 600,
-        fontSize: '0.9rem',
-        cursor: 'pointer',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: '4px',
-        transition: 'all 0.2s ease'
-      }}
-    >
-      {label}
-    </button>
-  )
+  const mainTabs = [
+    { key: 'voter', label: 'Voter Account' },
+    { key: 'admin', label: 'Administrator' },
+  ]
+
+  const voterMethodTabs = [
+    { key: 'email', label: 'Institutional ID' },
+    { key: 'aadhaar', label: 'Aadhaar' },
+    { key: 'biometric', label: 'Biometric' },
+  ]
 
   return (
-    <section className="portal-page portal-page--narrow">
-      {/* Back navigation + Brand */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-        <button 
-          type="button" 
-          onClick={() => navigate('/')} 
-          style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--cv-ink-soft)', fontSize: '0.9rem', padding: '8px 0' }}
-        >
-          <ArrowLeft size={16} />
-          Back to CampusVote
-        </button>
-      </div>
-
-      <div className="section-heading" style={{ textAlign: 'center' }}>
-        <p className="section-kicker" style={{ textAlign: 'center' }}>
-          <Lock size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
-          Secure Access
-        </p>
-        <h1>{activeTab === 'voter' ? 'Voter Authentication' : 'Admin Portal'}</h1>
-      </div>
-
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="surface-card login-card" 
-        style={{ padding: '0', overflow: 'hidden' }}
-      >
-        {/* Main Tabs: Voter / Admin */}
-        <div style={{ display: 'flex', borderBottom: '1px solid var(--cv-line-soft)', background: 'var(--surface-sunken)', position: 'relative' }}>
+    <section className="cv-public-page" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      {/* Back navigation */}
+      <div className="cv-public-section" style={{ paddingTop: 'var(--cv-space-6)', paddingBottom: 'var(--cv-space-4)' }}>
+        <div className="cv-container-md">
           <button 
-            className={`tab-btn ${activeTab === 'voter' ? 'is-active' : ''}`}
-            onClick={() => { setActiveTab('voter'); setStatus(null); }}
-            style={{ 
-              flex: 1, 
-              padding: '20px', 
-              background: 'none', 
-              border: 'none', 
-              color: activeTab === 'voter' ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)',
-              fontWeight: 700,
-              cursor: 'pointer',
-              fontSize: '1rem',
-              zIndex: 1
-            }}
+            type="button" 
+            className="cv-btn cv-btn-ghost cv-btn-sm cv-flex cv-items-center cv-gap-2"
+            onClick={() => navigate('/')}
           >
-            Voter Account
+            <ArrowLeft size={16} />
+            <span>Back to CampusVote</span>
           </button>
-          <button 
-            className={`tab-btn ${activeTab === 'admin' ? 'is-active' : ''}`}
-            onClick={() => { setActiveTab('admin'); setStatus(null); }}
-            style={{ 
-              flex: 1, 
-              padding: '20px', 
-              background: 'none', 
-              border: 'none', 
-              color: activeTab === 'admin' ? 'var(--cv-brand-700)' : 'var(--cv-ink-soft)',
-              fontWeight: 700,
-              cursor: 'pointer',
-              fontSize: '1rem',
-              zIndex: 1
-            }}
-          >
-            Administrator
-          </button>
-          <motion.div 
-            layoutId="activeTab"
-            style={{ 
-              position: 'absolute', 
-              bottom: 0, 
-              left: activeTab === 'voter' ? '0%' : '50%', 
-              width: '50%', 
-              height: '3px', 
-              background: 'var(--cv-brand-700)',
-              boxShadow: '0 -2px 10px rgba(79, 70, 229, 0.3)'
-            }} 
-          />
         </div>
+      </div>
 
-        <div className="login-card__body" style={{ padding: 'clamp(1.5rem, 5vw, 2.5rem)' }}>
-          <AnimatePresence mode="wait">
-            {activeTab === 'voter' ? (
-              <motion.div
-                key="voter-flow"
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.2 }}
-              >
-                {/* Voter Method Selection */}
-                <div className="login-method-tabs" style={{ display: 'flex', gap: '4px', marginBottom: 'var(--space-6)', padding: '4px', background: 'var(--surface-sunken)', borderRadius: '14px' }}>
-                  <TabButton 
-                    id="email" label="Institutional ID" active={voterMethod === 'email'} 
-                    onClick={() => setVoterMethod('email')} 
-                  />
-                  <TabButton 
-                    id="aadhaar" label="Aadhaar" active={voterMethod === 'aadhaar'} 
-                    onClick={() => setVoterMethod('aadhaar')} 
-                  />
-                  <TabButton 
-                    id="biometric" label="Biometric" active={voterMethod === 'biometric'} 
-                    onClick={() => setVoterMethod('biometric')} 
-                  />
-                </div>
+      {/* Main Content */}
+      <main className="cv-public-main" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--cv-space-8) var(--cv-space-6)' }}>
+        <div className="cv-container-md" style={{ width: '100%', maxWidth: '480px' }}>
+          {/* Header */}
+          <div className="cv-text-center cv-mb-8">
+            <p className="cv-kicker cv-flex cv-items-center cv-justify-center cv-gap-2 cv-mb-3">
+              <Lock size={16} aria-hidden="true" />
+              Secure Access
+            </p>
+            <h1 className="cv-h2">{activeTab === 'voter' ? 'Voter Authentication' : 'Admin Portal'}</h1>
+          </div>
 
-                <AnimatePresence mode="wait">
+          {/* Main Card */}
+          <Card variant="panel" className="cv-overflow-hidden">
+            {/* Main Tabs */}
+            <Tabs
+              tabs={mainTabs}
+              activeTab={activeTab}
+              onChange={(key) => { setActiveTab(key); setStatus(null); }}
+              className="cv-border-b cv-border-subtle cv-mb-0"
+            />
+
+            <div className="cv-p-8">
+              <AnimatePresence mode="wait">
+                {activeTab === 'voter' ? (
+                  <motion.div
+                    key="voter-flow"
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -10 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    {/* Voter Method Tabs */}
+                    <Tabs
+                      tabs={voterMethodTabs}
+                      activeTab={voterMethod}
+                      onChange={setVoterMethod}
+                      className="cv-mb-6 cv-bg-surface-muted cv-p-1 cv-rounded-xl"
+                    />
+
+                    <AnimatePresence mode="wait">
+                      <form 
+                        key={`form-${voterMethod}`}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        onSubmit={voterMethod === 'email' ? handleEmailLogin : voterMethod === 'aadhaar' ? handleAadhaarVerify : handlePasskeyLogin}
+                      >
+                        {/* Email Login Form */}
+                        {voterMethod === 'email' && (
+                          <div key="email-fields" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cv-space-6)' }}>
+                            <Input
+                              label="Institutional Email"
+                              type="email"
+                              value={emailForm.email}
+                              onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })}
+                              placeholder="student@university.edu"
+                              required
+                              autoComplete="email"
+                            />
+                            <Input
+                              label="Password"
+                              type="password"
+                              value={emailForm.password}
+                              onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })}
+                              placeholder="••••••••"
+                              required
+                              autoComplete="current-password"
+                            />
+                            <div style={{ textAlign: 'right' }}>
+                              <button 
+                                type="button" 
+                                className="cv-link cv-body-sm"
+                                onClick={() => setStatus({ info: 'Please contact your campus administrator to reset your password.' })}
+                              >
+                                Forgot password?
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Aadhaar Verification Form */}
+                        {voterMethod === 'aadhaar' && (
+                          <div key="aadhaar-fields" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cv-space-6)' }}>
+                            <p className="cv-body cv-text-muted">
+                              Verify your identity using your 12-digit Aadhaar number for instant eligibility check.
+                            </p>
+                            <Input
+                              label="Aadhaar Number"
+                              type="text"
+                              maxLength={14}
+                              value={aadhaarNumber}
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, '').slice(0, 12)
+                                const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ')
+                                setAadhaarNumber(formatted)
+                              }}
+                              placeholder="XXXX XXXX XXXX"
+                              required
+                              style={{ 
+                                fontSize: 'clamp(1rem, 4vw, 1.25rem)', 
+                                letterSpacing: '0.1em',
+                                fontFamily: 'var(--cv-font-mono)',
+                              }}
+                            />
+                            <Alert variant="info" className="cv-bg-success-subtle cv-border-success cv-text-success" style={{ borderLeftWidth: '3px' }}>
+                              <strong>Demo mode</strong> — No real data is stored or verified. Use{' '}
+                              <button 
+                                type="button" 
+                                className="cv-link cv-body-sm cv-font-semibold"
+                                onClick={() => setAadhaarNumber('0000 0000 0000')}
+                              >
+                                0000 0000 0000
+                              </button>{' '}
+                              for demo.
+                            </Alert>
+                          </div>
+                        )}
+
+                        {/* Biometric Login Form */}
+                        {voterMethod === 'biometric' && (
+                          <div key="biometric-fields" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cv-space-6)' }}>
+                            <div style={{ textAlign: 'center', padding: 'var(--cv-space-4) 0' }}>
+                              <div style={{ 
+                                width: '80px', 
+                                height: '80px', 
+                                borderRadius: '50%', 
+                                border: '3px solid var(--cv-brand)', 
+                                margin: '0 auto var(--cv-space-4)', 
+                                display: 'flex', 
+                                alignItems: 'center', 
+                                justifyContent: 'center', 
+                                background: 'var(--cv-brand-subtle)'
+                              }}>
+                                <Fingerprint size={36} style={{ color: 'var(--cv-brand)' }} />
+                              </div>
+                              <p className="cv-h4 cv-mb-2">Biometric Authentication</p>
+                              <p className="cv-body cv-text-muted" style={{ maxWidth: '40ch', margin: '0 auto var(--cv-space-6)' }}>
+                                Use your device's native biometric (TouchID / FaceID / Windows Hello) for the most secure login.
+                              </p>
+                            </div>
+                            
+                            <Input
+                              label="Registered Email"
+                              type="email"
+                              value={passkeyEmail}
+                              onChange={(e) => setPasskeyEmail(e.target.value)}
+                              placeholder="email@example.com"
+                              required
+                              autoComplete="email"
+                            />
+                            
+                            <Alert variant="info" className="cv-bg-brand-subtle cv-border-brand cv-text-brand" style={{ borderLeftWidth: '3px' }}>
+                              Biometric login requires a registered device. If you haven't completed biometric registration, please{' '}
+                              <button 
+                                type="button" 
+                                className="cv-link cv-body-sm cv-font-semibold"
+                                onClick={() => setVoterMethod('email')}
+                              >
+                                sign in with your email
+                              </button>{' '}
+                              first.
+                            </Alert>
+                          </div>
+                        )}
+
+                        <Button 
+                          type="submit" 
+                          variant="primary" 
+                          className="cv-btn-block"
+                          size="lg"
+                          disabled={status === 'loading'}
+                        >
+                          {status === 'loading' 
+                            ? 'Authenticating...' 
+                            : (voterMethod === 'aadhaar' 
+                                ? 'Verify Identity' 
+                                : voterMethod === 'biometric' 
+                                  ? 'Sign in with Biometrics' 
+                                  : 'Sign In')}
+                        </Button>
+                      </form>
+                    </AnimatePresence>
+                  </motion.div>
+                ) : (
                   <motion.form 
-                    key={`form-${voterMethod}`}
+                    key="admin-form"
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10 }}
+                    transition={{ duration: 0.2 }}
+                    onSubmit={handleAdminLogin}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cv-space-6)' }}>
+                      <Input
+                        label="Username"
+                        type="text"
+                        value={adminForm.username}
+                        onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })}
+                        placeholder="Admin username"
+                        required
+                        autoComplete="username"
+                      />
+                      <Input
+                        label="Password"
+                        type="password"
+                        value={adminForm.password}
+                        onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                        placeholder="••••••••"
+                        required
+                        autoComplete="current-password"
+                      />
+                      <div style={{ textAlign: 'right' }}>
+                        <button 
+                          type="button" 
+                          className="cv-link cv-body-sm"
+                          onClick={() => setStatus({ info: 'Please contact the system administrator.' })}
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <Button 
+                        type="submit" 
+                        variant="primary" 
+                        className="cv-btn-block"
+                        size="lg"
+                        disabled={status === 'loading'}
+                      >
+                        {status === 'loading' ? 'Verifying...' : 'Institutional Sign In'}
+                      </Button>
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+
+              {/* Status Messages */}
+              <AnimatePresence>
+                {status?.error && (
+                  <motion.div 
+                    key="error"
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
-                    onSubmit={voterMethod === 'email' ? handleEmailLogin : voterMethod === 'aadhaar' ? handleAadhaarVerify : handlePasskeyLogin}
+                    className="cv-mt-6"
                   >
-                    {voterMethod === 'email' && (
-                      <div key="email-fields">
-                        <div className="field-group" style={{ marginBottom: '24px' }}>
-                          <label className="field-label">Institutional Email</label>
-                          <input 
-                            className="field-input" type="email" 
-                            value={emailForm.email}
-                            onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })}
-                            placeholder="student@university.edu" required
-                            style={{ padding: '14px 18px', borderRadius: '12px' }}
-                          />
-                        </div>
-                        <div className="field-group" style={{ marginBottom: '12px' }}>
-                          <label className="field-label">Password</label>
-                          <input 
-                            className="field-input" type="password" 
-                            value={emailForm.password}
-                            onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })}
-                            placeholder="••••••••" required
-                            style={{ padding: '14px 18px', borderRadius: '12px' }}
-                          />
-                        </div>
-                        <div style={{ textAlign: 'right', marginBottom: '28px' }}>
-                          <button type="button" className="utility-link" style={{ fontSize: '0.85rem', color: 'var(--cv-brand-700)' }} onClick={() => setStatus({ info: 'Please contact your campus administrator to reset your password.' })}>
-                            Forgot password?
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                    <Alert variant="error">{status.error}</Alert>
+                  </motion.div>
+                )}
 
-                    {voterMethod === 'aadhaar' && (
-                      <div key="aadhaar-fields">
-                        <p style={{ color: 'var(--cv-ink-soft)', fontSize: '0.95rem', marginBottom: '28px', lineHeight: 1.6 }}>
-                          Verify your identity using your 12-digit Aadhaar number for instant eligibility check.
-                        </p>
-                        <div className="field-group" style={{ marginBottom: '28px' }}>
-                          <label className="field-label">Aadhaar Number</label>
-                          <input 
-                            className="field-input" type="text" maxLength="14"
-                            value={aadhaarNumber}
-                            onChange={(e) => {
-                              const digits = e.target.value.replace(/\D/g, '').slice(0, 12)
-                              const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ')
-                              setAadhaarNumber(formatted)
-                            }}
-                            placeholder="XXXX XXXX XXXX" required
-                            style={{ padding: '16px 20px', borderRadius: '12px', fontSize: 'clamp(1rem, 4vw, 1.25rem)', letterSpacing: '0.1em' }}
-                          />
-                        </div>
-                        <div style={{ padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', marginBottom: '16px', borderLeft: '3px solid var(--cv-brand-700)' }}>
-                          <strong>Demo mode</strong> — No real data is stored or verified. Use <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 700 }} onClick={() => setAadhaarNumber('0000 0000 0000')}>0000 0000 0000</button> for demo.
-                        </div>
-                      </div>
-                    )}
+                {status?.success && (
+                  <motion.div 
+                    key="success"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="cv-mt-6"
+                  >
+                    <Alert variant="success">{status.success}</Alert>
+                  </motion.div>
+                )}
 
-                    {voterMethod === 'biometric' && (
-                      <div key="biometric-fields">
-                        <div style={{ textAlign: 'center', padding: '24px 0' }}>
-                          <div style={{ width: '80px', height: '80px', borderRadius: '50%', border: '3px solid var(--cv-brand-700)', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(26, 92, 58, 0.05)' }}>
-                            <Fingerprint size={36} style={{ color: 'var(--cv-brand-700)' }} />
-                          </div>
-                          <p style={{ color: 'var(--cv-ink)', fontSize: '1rem', fontWeight: 600, marginBottom: '8px' }}>
-                            Biometric Authentication
-                          </p>
-                          <p style={{ color: 'var(--cv-ink-soft)', fontSize: '0.9rem', marginBottom: '24px', lineHeight: 1.6, maxWidth: '40ch', margin: '0 auto 24px' }}>
-                            Use your device's native biometric (TouchID / FaceID / Windows Hello) for the most secure login.
-                          </p>
-                        </div>
-                        <div className="field-group" style={{ marginBottom: '16px' }}>
-                          <label className="field-label">Registered Email</label>
-                          <input 
-                            className="field-input" type="email" 
-                            value={passkeyEmail}
-                            onChange={(e) => setPasskeyEmail(e.target.value)}
-                            placeholder="email@example.com" required
-                            style={{ padding: '14px 18px', borderRadius: '12px' }}
-                          />
-                        </div>
-                        <div style={{ padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', marginBottom: '16px', borderLeft: '3px solid var(--cv-brand-700)' }}>
-                          Biometric login requires a registered device. If you haven't completed biometric registration, please <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 600 }} onClick={() => setVoterMethod('email')}>sign in with your email</button> first.
-                        </div>
-                      </div>
-                    )}
+                {status?.info && (
+                  <motion.div 
+                    key="info"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="cv-mt-6"
+                  >
+                    <Alert variant="info">
+                      {status.info}
+                      {status.message && <p className="cv-body-sm cv-mt-3">{status.message}</p>}
+                      {status.action && (
+                        <Button 
+                          variant="ghost" 
+                          className="cv-btn-block cv-mt-4"
+                          onClick={status.action}
+                        >
+                          Switch to Email Login
+                        </Button>
+                      )}
+                    </Alert>
+                  </motion.div>
+                )}
 
-                    <AnimatedButton type="submit" className="button button--primary" style={{ width: '100%', padding: '16px' }} disabled={status === 'loading'}>
-                      {status === 'loading' ? 'Authenticating...' : (voterMethod === 'aadhaar' ? 'Verify Identity' : voterMethod === 'biometric' ? 'Sign in with Biometrics' : 'Sign In')}
-                    </AnimatedButton>
-                  </motion.form>
-                </AnimatePresence>
-              </motion.div>
-            ) : (
-              <motion.form 
-                key="admin-form"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                transition={{ duration: 0.2 }}
-                onSubmit={handleAdminLogin}
-              >
-                <div className="field-group" style={{ marginBottom: '24px' }}>
-                  <label className="field-label">Username</label>
-                  <input 
-                    className="field-input" type="text" 
-                    value={adminForm.username}
-                    onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })}
-                    placeholder="Admin username" required
-                    style={{ padding: '14px 18px', borderRadius: '12px' }}
-                  />
-                </div>
-                <div className="field-group" style={{ marginBottom: '12px' }}>
-                  <label className="field-label">Password</label>
-                  <input 
-                    className="field-input" type="password" 
-                    value={adminForm.password}
-                    onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
-                    placeholder="••••••••" required
-                    style={{ padding: '14px 18px', borderRadius: '12px' }}
-                  />
-                </div>
-                <div style={{ textAlign: 'right', marginBottom: '28px' }}>
-                  <button type="button" className="utility-link" style={{ fontSize: '0.85rem', color: 'var(--cv-brand-700)' }} onClick={() => setStatus({ info: 'Please contact the system administrator.' })}>
-                    Forgot password?
-                  </button>
-                </div>
-                <AnimatedButton type="submit" className="button button--primary" style={{ width: '100%', padding: '16px' }} disabled={status === 'loading'}>
-                  {status === 'loading' ? 'Verifying...' : 'Institutional Sign In'}
-                </AnimatedButton>
-              </motion.form>
-            )}
-          </AnimatePresence>
+                {status?.warning && (
+                  <motion.div 
+                    key="warning"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="cv-mt-6"
+                  >
+                    <Alert variant="warning">
+                      <p className="cv-font-semibold cv-mb-2">{status.warning}</p>
+                      <p className="cv-body-sm cv-mb-4">{status.message}</p>
+                      <Button 
+                        variant="secondary" 
+                        className="cv-btn-block"
+                        onClick={() => navigate('/signup', { state: { student: studentFound } })}
+                      >
+                        Start Registration
+                      </Button>
+                    </Alert>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-          <AnimatePresence>
-          {status?.error && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="surface-note surface-note--warning" style={{ marginTop: '24px' }}>
-              {status.error}
-            </motion.div>
-          )}
-
-          {status?.success && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="surface-note surface-note--success" style={{ marginTop: '24px' }}>
-              {status.success}
-            </motion.div>
-          )}
-
-          {status?.info && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="surface-note surface-note--info" style={{ marginTop: '24px' }}>
-              {status.info}
-              {status.message && <p style={{ fontSize: '0.9rem', marginTop: '8px' }}>{status.message}</p>}
-              {status.action && (
-                <AnimatedButton 
-                  className="button button--ghost" 
-                  style={{ marginTop: '12px', width: '100%' }}
-                  onClick={status.action}
+              {/* Demo credentials hint */}
+              <div className="cv-mt-8 cv-text-center">
+                <button 
+                  type="button" 
+                  onClick={fillDemoCredentials}
+                  className="cv-btn cv-btn-ghost cv-login-hint"
+                  style={{ 
+                    borderStyle: 'dashed', 
+                    borderColor: 'var(--cv-border-subtle)',
+                    borderRadius: 'var(--cv-radius-control)',
+                    padding: 'var(--cv-space-3) var(--cv-space-6)',
+                  }}
                 >
-                  Switch to Email Login
-                </AnimatedButton>
-              )}
-            </motion.div>
-          )}
+                  ✦ Use demo credentials to explore the platform
+                </button>
+              </div>
+            </div>
+          </Card>
 
-          {status?.warning && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="surface-note surface-note--warning" style={{ marginTop: '24px' }}>
-              <p style={{ fontWeight: 600, marginBottom: '8px' }}>{status.warning}</p>
-              <p style={{ fontSize: '0.9rem', marginBottom: '16px' }}>{status.message}</p>
-              <AnimatedButton 
-                className="button button--secondary" 
-                style={{ width: '100%' }}
-                onClick={() => navigate('/signup', { state: { student: studentFound } })}
-              >
-                Start Registration
-              </AnimatedButton>
-            </motion.div>
-          )}
-          </AnimatePresence>
-
-          {/* Demo credentials hint */}
-          <div style={{ marginTop: '24px', textAlign: 'center' }}>
-            <button type="button" onClick={fillDemoCredentials} style={{ background: 'none', border: '1px dashed var(--cv-line-soft)', borderRadius: '10px', padding: '10px 20px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', width: '100%', transition: 'all 0.2s ease' }}>
-              ✦ Use demo credentials to explore the platform
-            </button>
+          {/* Security reassurance + registration link */}
+          <div className="cv-mt-8 cv-text-center cv-flex cv-flex-col cv-items-center cv-gap-3">
+            <div className="cv-flex cv-items-center cv-gap-2 cv-body-sm cv-text-muted">
+              <Shield size={14} />
+              <span>256-bit encrypted &bull; Credentials never stored in plaintext</span>
+            </div>
+            <p className="cv-body-sm">
+              New to the campus? <button className="cv-link" onClick={() => navigate('/signup')}>Register your vote</button>
+            </p>
           </div>
         </div>
-      </motion.div>
-
-      {/* Security reassurance + registration link */}
-      <div style={{ textAlign: 'center', color: 'var(--cv-ink-soft)', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
-          <Shield size={14} />
-          <span>256-bit encrypted &bull; Credentials never stored in plaintext</span>
-        </div>
-        <p style={{ fontSize: '0.9rem' }}>
-          New to the campus? <button className="utility-link" onClick={() => navigate('/signup')}>Register your vote</button>
-        </p>
-      </div>
+      </main>
     </section>
   )
 }

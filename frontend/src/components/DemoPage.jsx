@@ -47,12 +47,6 @@ function SecurityPulse() {
         <div className="pulse-ring" style={{ position: 'absolute', width: '100%', height: '100%', background: 'var(--cv-success-700)', borderRadius: '50%', animation: 'ripple 2s infinite' }} />
       </div>
       <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--cv-success-700)', letterSpacing: '0.05em' }}>VERIFICATION ACTIVE</span>
-      <style>{`
-        @keyframes ripple {
-          0% { transform: scale(1); opacity: 0.6; }
-          100% { transform: scale(3); opacity: 0; }
-        }
-      `}</style>
     </div>
   )
 }
@@ -217,7 +211,7 @@ function DepartmentDonut() {
         </div>
       </div>
 
-      <StaggerContainer className="dept-list-container" style={{ flex: 1, minWidth: '200px' }}>
+      <StaggerContainer className="dept-list-container">
         {DEPT_DATA.map((d, i) => (
           <StaggerItem key={d.name} y={10}>
             <motion.article 
@@ -256,19 +250,18 @@ export default function DemoPage() {
       <motion.header 
         initial={{ y: -60, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="public-topbar" 
-        style={{ position: 'relative', marginBottom: '40px', paddingInline: 0 }}
+        className="demo-topbar" 
       >
-        <button type="button" className="brand-lockup" onClick={() => navigate('/')}>
-          <span className="brand-mark" aria-hidden="true">CV</span>
-          <span className="brand-copy">
-            <span className="brand-copy__eyebrow">Institutional demo</span>
-            <span className="brand-copy__name">CampusVote</span>
+        <button type="button" className="cv-brand" onClick={() => navigate('/')}>
+          <span className="cv-brand-mark" aria-hidden="true">CV</span>
+          <span className="cv-brand-copy">
+            <span className="cv-kicker">Institutional demo</span>
+            <span className="cv-brand-name">CampusVote</span>
           </span>
         </button>
 
         <button 
-          className="mobile-menu-toggle" 
+          className="cv-mobile-menu-toggle" 
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           aria-expanded={isMobileMenuOpen}
           aria-label="Toggle navigation menu"
@@ -276,9 +269,8 @@ export default function DemoPage() {
           {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
 
-        <div className={`public-topbar__actions ${isMobileMenuOpen ? 'is-open' : ''}`}>
-          <div className="public-topbar__main-actions">
-
+        <nav className={`cv-public-topbar-actions ${isMobileMenuOpen ? 'is-open' : ''}`}>
+          <div className="cv-public-topbar-main-actions">
             <button type="button" className="utility-link utility-link--button" onClick={() => { navigate('/login'); setIsMobileMenuOpen(false); }}>
               Sign in
             </button>
@@ -286,7 +278,7 @@ export default function DemoPage() {
               Live Hub
             </AnimatedButton>
           </div>
-        </div>
+        </nav>
       </motion.header>
 
       {/* Page Content Header */}
@@ -302,7 +294,7 @@ export default function DemoPage() {
       </div>
 
       {/* Hero Stats */}
-      <StaggerContainer className="hero-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+      <StaggerContainer className="hero-stats-grid">
          <StaggerItem>
             <motion.div whileHover={{ y: -4 }} className="surface-card surface-card--stat" style={{ padding: '20px 24px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '140px' }}>
                <span className="section-kicker">Total Participation</span>
@@ -341,7 +333,7 @@ export default function DemoPage() {
       </StaggerContainer>
 
       {/* Chart Section */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: '24px' }}>
+      <div className="demo-chart-grid">
         <div className="surface-card" style={{ padding: '32px', minHeight: '400px' }}>
           <div style={{ marginBottom: '24px' }}>
              <h3 style={{ margin: 0, fontSize: '1.25rem' }}>Turnout Trend</h3>
@@ -383,18 +375,18 @@ export default function DemoPage() {
         </div>
         
         <div style={{ background: 'var(--cv-surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--cv-line-soft)', position: 'relative' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: 'monospace', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
-             <article style={{ display: 'flex', gap: '16px', background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
+          <div className="demo-audit-log" style={{ fontFamily: 'monospace', fontSize: '0.9rem', color: 'var(--cv-ink-soft)' }}>
+             <article className="demo-audit-row" style={{ background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
                 <span style={{ color: 'var(--cv-success-700)', fontWeight: 700 }}>[09:00:01]</span>
                 <span style={{ color: 'var(--cv-ink)' }}>GENESIS_BLOCK_ANCHORED</span>
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>0x4f...882a</span>
              </article>
-             <article style={{ display: 'flex', gap: '16px', background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
+             <article className="demo-audit-row" style={{ background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
                 <span style={{ color: 'var(--cv-brand-700)', fontWeight: 700 }}>[12:45:12]</span>
                 <span style={{ color: 'var(--cv-ink)' }}>10k_VOTES_MILESTONE_VERIFIED</span>
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>Hash: 0xf1...99bc</span>
              </article>
-             <article style={{ display: 'flex', gap: '16px', background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
+             <article className="demo-audit-row" style={{ background: 'var(--cv-surface-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--cv-line-soft)' }}>
                 <span style={{ color: 'var(--cv-accent)', fontWeight: 700 }}>[18:00:00]</span>
                 <span style={{ color: 'var(--cv-ink)' }}>POLLS_CLOSED_TAMPER_SEAL_APPLIED</span>
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>EID: CV-2025-U01</span>
@@ -412,7 +404,7 @@ export default function DemoPage() {
           <h2 style={{ margin: 0 }}>What the Platform Looks Like</h2>
           <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)' }}>Interactive previews of the admin and voter interfaces</p>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+        <div className="demo-preview-grid">
           <div style={{ background: 'var(--cv-surface-2)', borderRadius: '16px', padding: '24px', border: '1px solid var(--cv-line-soft)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
               <BarChart3 size={16} style={{ color: 'var(--cv-brand-700)' }} />
@@ -462,7 +454,7 @@ export default function DemoPage() {
             <h2>Ready to see how it works for your campus?</h2>
             <p style={{ color: 'var(--cv-ink-soft)' }}>Join 12+ leading universities using CampusVote for secure student governance.</p>
          </div>
-         <div style={{ display: 'flex', justifyContent: 'center', gap: '16px' }}>
+         <div className="demo-cta-actions">
             <button className="button button--primary" style={{ padding: '16px 32px', fontSize: '1.1rem' }} onClick={() => navigate('/login')}>
                Go to Institutional Sign In
             </button>

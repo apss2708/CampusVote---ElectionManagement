@@ -685,12 +685,20 @@ export default function AdminPage() {
                   <h2>Latest changes</h2>
                 </div>
                 <div className="stack-list" style={{ marginTop: '24px' }}>
-                  {auditLogs.slice(0, 4).map((log, index) => (
-                    <article key={log.id || index} className="stack-list__item" style={{ background: 'var(--cv-surface-2)', border: '1px solid var(--cv-line-soft)', padding: '16px', borderRadius: '12px', marginBottom: '12px' }}>
-                      <strong style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>{log.action || log.event_type || log.event || 'Administrative event'}</strong>
-                      <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.7 }}>{log.description || log.resource || 'Audit record captured.'}</p>
-                    </article>
-                  ))}
+                  {auditLogs.length === 0 ? (
+                    <div className="empty-state">
+                      <span className="empty-state__icon">🛡️</span>
+                      <h3>No activity yet</h3>
+                      <p>Administrative actions will appear here as they are recorded.</p>
+                    </div>
+                  ) : (
+                    auditLogs.slice(0, 4).map((log, index) => (
+                      <article key={log.id || index} className="stack-list__item" style={{ background: 'var(--cv-surface-2)', border: '1px solid var(--cv-line-soft)', padding: '16px', borderRadius: '12px', marginBottom: '12px' }}>
+                        <strong style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>{log.action || log.event_type || log.event || 'Administrative event'}</strong>
+                        <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.7 }}>{log.description || log.resource || 'Audit record captured.'}</p>
+                      </article>
+                    ))
+                  )}
                 </div>
               </div>
             </div>

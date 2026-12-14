@@ -20,7 +20,18 @@ import { Menu, X, User, Settings, LogOut, ChevronDown } from 'lucide-react'
 import { getStoredAdmin, getStoredVoter, logout, isAdminSession } from './api/auth.js'
 import './index.css'
 
-const PageSuspense = ({ children }) => <Suspense fallback={<div className="surface-card" style={{ padding: 40, textAlign: 'center' }}><p style={{ color: 'var(--cv-ink-muted)' }}>Loading workspace…</p></div>}>{children}</Suspense>
+const PageSuspense = ({ children }) => (
+  <Suspense
+    fallback={
+      <div className="surface-card cv-page-loading">
+        <span className="spinner" aria-hidden="true" />
+        <p className="description">Loading workspace…</p>
+      </div>
+    }
+  >
+    {children}
+  </Suspense>
+)
 
 const LazyVoterUI = lazy(() => import('./components/VoterUI.jsx'))
 const LazyObserverDashBoard = lazy(() => import('./components/ObserverDashBoard.jsx'))
@@ -89,86 +100,80 @@ function WorkspaceShell() {
 
   return (
     <>
-      <header className="app-header">
-        <div className="app-header__inner">
-          <div className="app-header__top app-header__zone-row">
-            <button type="button" className="brand-lockup" onClick={() => navigate('/app')}>
-              <span className="brand-mark" aria-hidden="true">CV</span>
-              <span className="brand-copy">
-                <span className="brand-copy__eyebrow">Campus election portal</span>
-                <span className="brand-copy__name">CampusVote</span>
+      <header className="cv-app-header">
+        <div className="cv-app-header-inner">
+          <div className="cv-app-header__top">
+            <button type="button" className="cv-brand" onClick={() => navigate('/app')}>
+              <span className="cv-brand-mark" aria-hidden="true">CV</span>
+              <span className="cv-brand-copy">
+                <span className="cv-brand-eyebrow">Campus election portal</span>
+                <span className="cv-brand-name">CampusVote</span>
               </span>
             </button>
 
-            <button 
-              className="mobile-menu-toggle" 
+            <button
+              className="cv-menu-toggle"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-expanded={isMobileMenuOpen}
               aria-label="Toggle navigation menu"
             >
-              {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+              {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
 
-            <div className={`app-header__center ${isMobileMenuOpen ? 'is-open' : ''}`}>
+            <nav className={`cv-role-nav${isMobileMenuOpen ? ' is-open' : ''}`} aria-label="Workspace sections">
               {visibleTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  className={`role-tab${activeRole === tab.id ? ' is-active' : ''}`}
+                  className={`cv-role-tab${activeRole === tab.id ? ' is-active' : ''}`}
                   onClick={() => {
-                    navigate(tab.path);
-                    setIsMobileMenuOpen(false);
+                    navigate(tab.path)
+                    setIsMobileMenuOpen(false)
                   }}
                 >
                   {tab.label}
                 </button>
               ))}
-            </div>
+            </nav>
 
-            <div className="top-actions app-header__right">
-              <div className="user-dropdown-wrapper" style={{ position: 'relative' }}>
-                <div 
-                  className={`user-chip ${isUserMenuOpen ? 'is-active' : ''}`}
+            <div className="cv-header-actions">
+              <div className="cv-user-menu">
+                <button
+                  type="button"
+                  className={`cv-user-chip${isUserMenuOpen ? ' is-active' : ''}`}
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                  style={{ cursor: 'pointer', gap: '8px' }}
+                  aria-expanded={isUserMenuOpen}
+                  aria-haspopup="menu"
                 >
-                  <div style={{ width: '24px', height: '24px', borderRadius: '50%', background: 'var(--cv-brand-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '10px', fontWeight: 'bold' }}>
+                  <span className="cv-user-avatar" aria-hidden="true">
                     {user ? (user.username?.[0] || user.fullName?.[0] || 'U').toUpperCase() : '?'}
-                  </div>
-                  <span style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.85rem', fontWeight: 600 }}>
+                  </span>
+                  <span className="cv-user-name">
                     {user ? (user.username || user.fullName || user.voterId) : 'Account'}
                   </span>
-                  <ChevronDown size={14} style={{ opacity: 0.5 }} />
-                </div>
+                  <ChevronDown size={14} className="cv-user-chevron" />
+                </button>
 
                 {isUserMenuOpen && (
-                  <div className="user-menu-dropdown" style={{ 
-                    position: 'absolute', 
-                    top: '100%', 
-                    right: 0, 
-                    marginTop: '8px',
-                    width: '200px',
-                    background: 'var(--cv-surface-1)',
-                    border: '1px solid var(--cv-line-soft)',
-                    borderRadius: '12px',
-                    boxShadow: 'var(--cv-shadow-lg)',
-                    zIndex: 100,
-                    overflow: 'hidden',
-                    padding: '4px'
-                  }}>
-                    <button type="button" className="menu-dropdown-item" onClick={() => { setIsUserMenuOpen(false); navigate('/app/profile'); }}>
+                  <div className="cv-user-menu__panel" role="menu">
+                    <button type="button" className="cv-menu-item" role="menuitem" onClick={() => { setIsUserMenuOpen(false); navigate('/app/profile'); }}>
                       <User size={16} /> <span>My Profile</span>
                     </button>
-                    <button type="button" className="menu-dropdown-item" onClick={() => { setIsUserMenuOpen(false); navigate('/app/settings'); }}>
+                    <button type="button" className="cv-menu-item" role="menuitem" onClick={() => { setIsUserMenuOpen(false); navigate('/app/settings'); }}>
                       <Settings size={16} /> <span>Security Settings</span>
                     </button>
-                    <div style={{ height: '1px', background: 'var(--cv-line-soft)', margin: '4px 8px' }} />
-                    <button type="button" className="menu-dropdown-item menu-dropdown-item--danger" onClick={async () => {
-                        setIsUserMenuOpen(false);
-                        await logout();
-                        setUser(null);
-                        navigate('/');
-                      }}>
+                    <div className="cv-menu-divider" />
+                    <button
+                      type="button"
+                      className="cv-menu-item cv-menu-item--danger"
+                      role="menuitem"
+                      onClick={async () => {
+                        setIsUserMenuOpen(false)
+                        await logout()
+                        setUser(null)
+                        navigate('/')
+                      }}
+                    >
                       <LogOut size={16} /> <span>Sign Out</span>
                     </button>
                   </div>
@@ -177,16 +182,16 @@ function WorkspaceShell() {
             </div>
           </div>
 
-          <div className="app-header__roles" style={{ justifyContent: 'center' }}>
-            <span className="top-status">
-              <span className="top-status__dot" />
+          <div className="cv-app-header__status">
+            <span className="cv-top-status">
+              <span className="cv-top-status__dot" />
               Election live — {topActionLabel}
             </span>
           </div>
         </div>
       </header>
 
-      <main className="app-main">
+      <main className="cv-app-main">
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/voter" element={<PageSuspense><LazyVoterUI /></PageSuspense>} />
@@ -200,32 +205,27 @@ function WorkspaceShell() {
         </Routes>
       </main>
 
-      <footer className="workspace-footer">
-        <div className="workspace-footer__inner">
-          <div className="workspace-footer__brand">
-            <div className="brand-mark">CV</div>
-            <div className="brand-copy">
-              <span className="brand-copy__name">CampusVote</span>
-            </div>
+      <footer className="cv-app-footer">
+        <div className="cv-app-footer__inner">
+          <div className="cv-app-footer__brand">
+            <span className="cv-brand-mark" aria-hidden="true">CV</span>
+            <span className="cv-brand-name">CampusVote</span>
           </div>
-          <div className="workspace-footer__divider" />
-          <div className="workspace-footer__links">
-            <button type="button" className="footer-link" onClick={() => navigate('/about')}>
+          <nav className="cv-app-footer__links" aria-label="Footer">
+            <button type="button" className="cv-footer-link" onClick={() => navigate('/about')}>
               About
             </button>
-            <button type="button" className="footer-link" onClick={() => navigate('/privacy')}>
+            <button type="button" className="cv-footer-link" onClick={() => navigate('/privacy')}>
               Privacy
             </button>
-            <button type="button" className="footer-link" onClick={() => navigate('/terms')}>
+            <button type="button" className="cv-footer-link" onClick={() => navigate('/terms')}>
               Terms
             </button>
-          </div>
+          </nav>
         </div>
-        <div className="workspace-footer__legal">
-          <p>
-            © {new Date().getFullYear()} CampusVote — Secure Digital Election Platform
-          </p>
-          <p className="version">v1.0.0 · Institutional License</p>
+        <div className="cv-app-footer__legal">
+          <p>© {new Date().getFullYear()} CampusVote — Secure Digital Election Platform</p>
+          <p className="cv-app-footer__version">v1.0.0 · Institutional License</p>
         </div>
       </footer>
     </>
@@ -234,7 +234,7 @@ function WorkspaceShell() {
 
 export default function App() {
   return (
-    <div className="app-shell">
+    <div className="cv-app-shell">
       <ToastProvider>
         <ErrorBoundary>
           <FormProvider>

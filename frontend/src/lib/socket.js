@@ -1,6 +1,13 @@
 /**
- * Singleton WebSocket Client for CampusVote Real-Time Telemetry
+ * Singleton WebSocket Client for CampusVote Real-Time Telemetry.
+ *
+ * Real-time push is optional: the backend does not expose a WebSocket
+ * endpoint in the standard deployment. When VITE_API_WS_URL is not set the
+ * client stays inert — `on()` still returns an unsubscribe function so
+ * callers work unchanged and simply fall back to HTTP polling.
  */
+
+const configuredUrl = import.meta.env.VITE_API_WS_URL || ''
 
 class SocketClient {
   constructor() {
@@ -9,20 +16,22 @@ class SocketClient {
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
     this.reconnectInterval = 3000;
-    this.url = import.meta.env.VITE_API_WS_URL || `ws://${window.location.hostname}:3000`;
+    this.url = configuredUrl;
+    this.enabled = Boolean(configuredUrl);
+    this.manuallyClosed = false;
   }
 
   connect() {
+    if (!this.enabled) return;
+
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
       return;
     }
 
     try {
-      console.log(`🔌 Connecting to WebSocket: ${this.url}`);
       this.socket = new WebSocket(this.url);
 
       this.socket.onopen = () => {
-        console.log('✅ WebSocket Connected');
         this.reconnectAttempts = 0;
         this.emit('CONNECTION_SUCCESS', { timestamp: new Date().toISOString() });
       };
@@ -33,32 +42,27 @@ class SocketClient {
           if (data.type) {
             this.emit(data.type, data.payload || data);
           }
-        } catch (err) {
-          console.error('❌ Error parsing WebSocket message:', err);
+        } catch {
+          // Ignore malformed frames — telemetry is best-effort.
         }
       };
 
       this.socket.onclose = () => {
-        console.warn('⚠️ WebSocket Disconnected');
-        this.attemptReconnect();
+        if (!this.manuallyClosed) this.attemptReconnect();
       };
 
-      this.socket.onerror = (error) => {
-        console.error('❌ WebSocket Error:', error);
-      };
-    } catch (err) {
-      console.error('❌ WebSocket Connection Failed:', err);
+      // Errors are surfaced through onclose; avoid noisy console output.
+      this.socket.onerror = () => {};
+    } catch {
       this.attemptReconnect();
     }
   }
 
   attemptReconnect() {
+    if (!this.enabled) return;
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;
-      console.log(`🔄 Attempting reconnect ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${this.reconnectInterval}ms...`);
       setTimeout(() => this.connect(), this.reconnectInterval);
-    } else {
-      console.error('❌ Max reconnect attempts reached. Please refresh.');
     }
   }
 
@@ -67,7 +71,7 @@ class SocketClient {
       this.listeners.set(event, new Set());
     }
     this.listeners.get(event).add(callback);
-    
+
     // Return unsubscribe function
     return () => this.off(event, callback);
   }
@@ -85,6 +89,7 @@ class SocketClient {
   }
 
   disconnect() {
+    this.manuallyClosed = true;
     if (this.socket) {
       this.socket.close();
       this.socket = null;

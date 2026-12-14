@@ -1,0 +1,123 @@
+/* ============================================================
+   CampusVote — Institutional Demo page (/demo)
+   Owned by DemoPage.jsx
+
+   Reuses primitives (.surface-card, .button, .utility-link,
+   .section-kicker, .portal-page) and the shared public topbar
+   behaviour from index.css (.cv-brand, .cv-mobile-menu-toggle,
+   .cv-public-topbar-actions). This file only adds the layout
+   grids and mobile rules that are specific to this page.
+   ============================================================ */
+
+/* --- Top bar ------------------------------------------------
+   .cv-mobile-menu-toggle already toggles at <=960px (index.css),
+   and .cv-public-topbar-actions collapses into a dropdown there.
+   We only need to position the bar and anchor that dropdown. */
+.demo-topbar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cv-space-4);
+  margin-bottom: var(--cv-space-6);
+}
+
+/* --- Hero stat cards ---------------------------------------- */
+.hero-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cv-space-4);
+}
+
+@media (max-width: 1100px) {
+  .hero-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .hero-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- Chart row (turnout trend + department donut) ----------- */
+.demo-chart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--cv-space-5);
+}
+
+@media (max-width: 900px) {
+  .demo-chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- Product preview row (admin console + ballot view) ------ */
+.demo-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cv-space-5);
+}
+
+@media (max-width: 760px) {
+  .demo-preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- Department legend (sits beside the donut) --------------
+   min-width forces a wrap below the 200px donut on narrow
+   screens instead of squeezing the legend into a sliver. */
+.dept-list-container {
+  flex: 1;
+  min-width: 200px;
+}
+
+/* --- Audit log ---------------------------------------------
+   Long monospace event names (e.g. POLLS_CLOSED_TAMPER_SEAL_)
+   must wrap rather than push the card wider than the viewport. */
+.demo-audit-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cv-space-3);
+}
+
+.demo-audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cv-space-3);
+}
+
+.demo-audit-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.demo-audit-row > span:last-child {
+  flex: 1;
+  text-align: right;
+}
+
+/* --- CTA footer actions ------------------------------------ */
+.demo-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--cv-space-4);
+}
+
+/* --- Security pulse indicator ------------------------------ */
+@keyframes ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(3);
+    opacity: 0;
+  }
+}

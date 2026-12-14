@@ -13,9 +13,8 @@ import {
 } from '../api/student.js';
 import { isAdminSession } from '../api/auth.js';
 
-// Derive WebSocket URL from API Base
+// API origin used for REST calls in this module.
 const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://localhost:3000';
-const WS_BASE = API_BASE.replace(/^https?/, 'ws').replace(/\/api$/, '');
 
 export default function StudentManagement() {
   const navigate = useNavigate();
@@ -174,8 +173,13 @@ export default function StudentManagement() {
     }
     fetchStudents();
 
-    // Setup WebSocket for Real-time synchronization
-    ws.current = new WebSocket(WS_BASE);
+    // Optional real-time synchronization. The standard deployment has no
+    // WebSocket endpoint, so only connect when one is explicitly configured;
+    // otherwise the HTTP refresh above covers updates.
+    const wsUrl = import.meta.env.VITE_API_WS_URL;
+    if (!wsUrl) return undefined;
+
+    ws.current = new WebSocket(wsUrl);
 
     ws.current.onmessage = (event) => {
       try {

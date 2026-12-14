@@ -4,10 +4,33 @@ import { getAuditLogs } from '../api/admin.js'
 import { loadElectionSnapshot } from '../lib/electionSnapshot.js'
 import { getOperationsDashboard, getTurnoutMetrics } from '../api/operations.js'
 import socket from '../lib/socket.js'
-import { Bar, Line, Doughnut } from 'react-chartjs-2'
-import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, BarElement, ArcElement, Title, Tooltip, Legend } from 'chart.js'
+import { Line, Doughnut } from 'react-chartjs-2'
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  Filler,
+  Title,
+  Tooltip,
+  Legend,
+} from 'chart.js'
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, BarElement, ArcElement, Title, Tooltip, Legend)
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  Filler,
+  Title,
+  Tooltip,
+  Legend,
+)
 
 export default function ObserverDashBoard() {
   const [tab, setTab] = useState('overview')
@@ -190,12 +213,12 @@ export default function ObserverDashBoard() {
                     {
                       label: 'Votes cast',
                       data: [12, 19, 15, 25, 22, 30, 18],
-                      borderColor: 'var(--cv-brand-700)',
-                      backgroundColor: 'var(--cv-brand-soft)',
+                      borderColor: '#1E40AF',
+                      backgroundColor: 'rgba(30, 64, 175, 0.12)',
                       fill: true,
                       tension: 0.4,
                       pointRadius: 4,
-                      pointBackgroundColor: 'var(--cv-brand-700)',
+                      pointBackgroundColor: '#1E40AF',
                     },
                   ],
                 }}
@@ -204,7 +227,7 @@ export default function ObserverDashBoard() {
                   maintainAspectRatio: false,
                   plugins: { legend: { display: false } },
                   scales: {
-                    y: { beginAtZero: true, grid: { color: 'var(--cv-line-soft)' } },
+                    y: { beginAtZero: true, grid: { color: 'rgba(15, 23, 42, 0.08)' } },
                     x: { grid: { display: false } },
                   },
                 }}
@@ -227,7 +250,7 @@ export default function ObserverDashBoard() {
                       alerts.filter((a) => a.metadata?.severity === 'High').length || 2,
                       alerts.filter((a) => a.metadata?.severity === 'Medium').length || 3,
                       alerts.filter((a) => a.metadata?.severity === 'Low').length || 4],
-                      backgroundColor: ['var(--danger)', '#f59e0b', '#3b82f6', '#10b981'],
+                      backgroundColor: ['#DC2626', '#f59e0b', '#3b82f6', '#10b981'],
                       borderWidth: 0,
                     },
                   ],
@@ -236,7 +259,7 @@ export default function ObserverDashBoard() {
                   responsive: true,
                   maintainAspectRatio: false,
                   plugins: {
-                    legend: { position: 'bottom', labels: { color: 'var(--cv-ink-muted)', font: { family: 'var(--cv-font-sans)' } } },
+                    legend: { position: 'bottom', labels: { color: '#475569', font: { family: 'Inter, system-ui, sans-serif' } } },
                   },
                   cutout: '70%',
                 }}

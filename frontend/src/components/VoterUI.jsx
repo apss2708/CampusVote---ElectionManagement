@@ -586,8 +586,6 @@ export default function VoterUI() {
 
   return (
     <div className={`cv-voter-page${a11y.largeText ? ' cv-voter-large-text' : ''}${a11y.highContrast ? ' cv-voter-high-contrast' : ''}`}>
-      <style>{styles}</style>
-
       <header className="cv-voter-topbar">
         <div>
           <div className="cv-voter-kicker">CampusVote Terminal</div>

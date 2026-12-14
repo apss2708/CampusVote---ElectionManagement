@@ -83,7 +83,8 @@ export default function CreateAccount() {
             </div>
           </div>
         ) : (
-          <div className="step-card" style={{ transform: `translateX(-${currentStep * 100}%)` }}>
+          <div className="step-viewport">
+            <div className="step-card" style={{ transform: `translateX(-${currentStep * 100}%)` }}>
             <div className="step-slide">
               <label className="field-label">Student ID</label>
               <input
@@ -128,6 +129,7 @@ export default function CreateAccount() {
                 value={form.biometric}
                 onChange={(event) => setForm((current) => ({ ...current, biometric: event.target.value }))}
               />
+            </div>
             </div>
           </div>
         )}
