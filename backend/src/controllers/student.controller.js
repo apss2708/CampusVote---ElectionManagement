@@ -118,6 +118,14 @@ exports.getAllStudents = async (req, res) => {
  */
 exports.getStudentById = async (req, res) => {
     try {
+        // student_id is a UUID column; passing anything else (a stray path
+        // such as /students/seed) made Postgres throw a cast error and the
+        // handler answered 500 instead of 404.
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!UUID_RE.test(String(req.params.id || ''))) {
+            return res.status(404).json({ status: 'error', message: 'Student not found' });
+        }
+
         const student = await Student.findOne({
             where: {
                 student_id: req.params.id,
@@ -183,6 +191,9 @@ exports.createStudent = async (req, res) => {
  */
 exports.updateStudent = async (req, res) => {
     try {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id || ''))) {
+            return res.status(404).json({ status: 'error', message: 'Student not found' });
+        }
         const student = await Student.findOne({
             where: {
                 student_id: req.params.id,
@@ -222,6 +233,9 @@ exports.updateStudent = async (req, res) => {
  */
 exports.deleteStudent = async (req, res) => {
     try {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id || ''))) {
+            return res.status(404).json({ status: 'error', message: 'Student not found' });
+        }
         const student = await Student.findOne({
             where: {
                 student_id: req.params.id,

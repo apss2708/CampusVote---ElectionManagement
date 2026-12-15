@@ -50,13 +50,25 @@ const normalizeStatusInput = (status) => {
     return normalized || null;
 };
 
+// An election whose voting window has closed is not "active" regardless of
+// what the stored column still says — nothing flips that column today, so
+// every consumer was told "Polls open" for elections that had already ended
+// (the cast-vote path rejects them by date, which made the two disagree).
+const effectiveStatus = (status, endDate) => {
+    if (status !== 'active' || !endDate) return status;
+    const end = new Date(endDate);
+    if (Number.isNaN(end.getTime())) return status;
+    return end.getTime() <= Date.now() ? 'completed' : status;
+};
+
 const toClientElection = (election) => {
     if (!election) return null;
     const data = election.toJSON ? election.toJSON() : election;
+    const status = REVERSE_STATUS_MAP[data.status] || String(data.status || '').toLowerCase();
     return {
         ...data,
         election_name: data.name,
-        status: REVERSE_STATUS_MAP[data.status] || String(data.status || '').toLowerCase(),
+        status: effectiveStatus(status, data.end_date),
     };
 };
 
@@ -169,6 +181,12 @@ router.get('/current', async (req, res) => {
  */
 router.get('/:id', async (req, res) => {
     try {
+        // :id is a UUID column; a non-UUID path segment made Postgres throw
+        // a cast error and this handler answered 500 instead of 404.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id || ''))) {
+            return res.status(404).json({ success: false, error: 'Election not found' });
+        }
+
         const election = await Election.findByPk(req.params.id, {
             include: [{ model: Candidate, as: 'candidates' }],
         });
@@ -309,6 +327,9 @@ router.post('/', authenticate, authorize('admin'), csrfProtection, validateElect
  */
 router.put('/:id', authenticate, authorize('admin'), csrfProtection, async (req, res) => {
     try {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id || ''))) {
+            return res.status(404).json({ success: false, error: 'Election not found' });
+        }
         const election = await Election.findByPk(req.params.id);
         if (!election) {
             return res.status(404).json({ success: false, error: 'Election not found' });

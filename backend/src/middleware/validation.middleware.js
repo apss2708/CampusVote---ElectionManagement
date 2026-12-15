@@ -141,7 +141,17 @@ exports.validateVoterSignup = [
         .isLength({ min: 12, max: 12 }).withMessage('aadharNumber must be 12 digits')
         .isNumeric().withMessage('aadharNumber must be numeric'),
     body('districtId')
-        .notEmpty().withMessage('districtId is required')
+        // Optional: the signup handler falls back to the institution's
+        // default district. Anything that is not a UUID (free text from
+        // older clients, empty string) is discarded here rather than
+        // rejected, so registration never fails on this field.
+        .customSanitizer((value) => {
+            const v = String(value == null ? '' : value).trim();
+            return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+                ? v
+                : undefined;
+        })
+        .optional({ values: 'falsy' })
         .isUUID().withMessage('districtId must be a valid UUID'),
     exports.handleValidationErrors,
 ];

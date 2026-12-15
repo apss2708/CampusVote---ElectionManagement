@@ -5,7 +5,8 @@
 
 const fabricService = require('./fabricService.js');
 const Dispute = require('../models/Dispute.js');
-const { Election } = require('../models/index.js');
+const { Election, VotingRecord, Voter } = require('../models/index.js');
+const { sequelize } = require('../db/index.js');
 const logger = require('../utils/logger.js');
 const PDFDocument = require('pdfkit');
 const fs = require('fs');
@@ -170,11 +171,45 @@ class DisputeResolutionService {
         return dispute;
     }
 
+    /**
+     * Votes for an election, preferring the ledger and falling back to the
+     * recorded ballots. The ledger call returns an empty array whenever the
+     * network is unreachable, which previously made evidence collection and
+     * recount both operate on zero votes without any error being raised.
+     *
+     * @returns {Promise<Array<{voteId: string, districtId: string|null, timestamp: string|null, blockNumber: number|null}>>}
+     */
+    async loadVotesForElection(electionId) {
+        const ledgerVotes = await fabricService.getVotesByElection(electionId);
+        if (Array.isArray(ledgerVotes) && ledgerVotes.length > 0) {
+            return { votes: ledgerVotes, source: 'ledger' };
+        }
+
+        const rows = await VotingRecord.findAll({
+            attributes: ['vote_id', 'vote_timestamp', 'voter_id', 'candidate_id'],
+            where: { election_id: electionId },
+            include: [{ model: Voter, as: 'voter', attributes: ['district_id'], required: false }],
+            raw: true,
+            nest: true,
+        });
+
+        return {
+            source: 'database',
+            votes: rows.map((r) => ({
+                voteId: r.vote_id,
+                districtId: r.voter?.district_id || null,
+                timestamp: r.vote_timestamp || null,
+                blockNumber: null,
+                candidateId: r.candidate_id,
+            })),
+        };
+    }
+
     async collectBlockchainEvidence(dispute_id) {
         const dispute = await Dispute.findOne({ dispute_id });
         if (!dispute) throw new Error('Dispute not found');
 
-        const votes = await fabricService.getVotesByElection(dispute.election_id);
+        const { votes, source } = await this.loadVotesForElection(dispute.election_id);
         const districtVotes = Array.isArray(votes)
             ? votes.filter((vote) => String(vote.districtId || vote.district || '') === String(dispute.district_id))
             : [];
@@ -182,6 +217,7 @@ class DisputeResolutionService {
         const evidence = {
             dispute_id,
             collected_at: new Date(),
+            votes_source: source,
             total_votes: districtVotes.length,
             vote_timestamps: districtVotes.map((v) => ({
                 vote_id: v.voteId || v.vote_id || null,
@@ -220,7 +256,7 @@ class DisputeResolutionService {
         });
         await dispute.save();
 
-        const votes = await fabricService.getVotesByElection(dispute.election_id);
+        const { votes, source } = await this.loadVotesForElection(dispute.election_id);
         const districtVotes = Array.isArray(votes)
             ? votes.filter((vote) => String(vote.districtId || vote.district || '') === String(dispute.district_id))
             : [];

@@ -423,6 +423,82 @@ router.post('/logout', authenticate, (req, res) => {
 });
 
 /**
+ * POST /api/v1/auth/change-password
+ * Authenticated voter or admin changes their own password.
+ */
+router.post('/change-password', authenticate, async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body || {};
+
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({
+                error: 'Missing credentials',
+                message: 'Both current and new password are required.',
+                required: ['currentPassword', 'newPassword'],
+            });
+        }
+
+        const nextPassword = String(newPassword);
+        if (nextPassword.length < 8 || nextPassword.length > 128) {
+            return res.status(400).json({
+                error: 'Invalid new password',
+                message: 'New password must be 8-128 characters.',
+            });
+        }
+        if (nextPassword === String(currentPassword)) {
+            return res.status(400).json({
+                error: 'Invalid new password',
+                message: 'New password must be different from the current one.',
+            });
+        }
+
+        const hashed = await bcrypt.hash(nextPassword, 12);
+
+        if (req.user.voterId) {
+            const voter = await Voter.findByPk(req.user.voterId);
+            if (!voter) {
+                return res.status(404).json({ error: 'Voter not found' });
+            }
+            const ok = voter.password
+                ? await bcrypt.compare(String(currentPassword), voter.password)
+                : false;
+            if (!ok) {
+                return res.status(401).json({
+                    error: 'Incorrect password',
+                    message: 'Your current password is incorrect.',
+                });
+            }
+            voter.password = hashed;
+            await voter.save();
+            logger.info('VOTER_PASSWORD_CHANGED', { voterId: voter.voter_id });
+            return res.json({ success: true, message: 'Password updated successfully.' });
+        }
+
+        if (req.user.adminId) {
+            const admin = await AdminUser.findByPk(req.user.adminId);
+            if (!admin) {
+                return res.status(404).json({ error: 'Admin not found' });
+            }
+            const ok = await bcrypt.compare(String(currentPassword), admin.password_hash);
+            if (!ok) {
+                return res.status(401).json({
+                    error: 'Incorrect password',
+                    message: 'Your current password is incorrect.',
+                });
+            }
+            await admin.update({ password_hash: hashed });
+            logger.info('ADMIN_PASSWORD_CHANGED', { adminId: admin.admin_id, by: admin.username });
+            return res.json({ success: true, message: 'Password updated successfully.' });
+        }
+
+        return res.status(403).json({ error: 'Not permitted' });
+    } catch (error) {
+        logger.error('CHANGE_PASSWORD_ERROR', { error: error.message });
+        res.status(500).json({ error: 'Password change failed', message: error.message });
+    }
+});
+
+/**
  * POST /api/v1/auth/signup-voter
  * Register a new voter via email/password. Saves as pending.
  */
@@ -470,7 +546,12 @@ router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async 
             .update(`email_reg_${email}_${Date.now()}`)
             .digest('hex');
 
-        let resolvedDistrictId = districtId;
+        // A district UUID is optional: any other value (free text from old
+        // clients, empty string) falls back to the default district below.
+        const looksLikeUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        let resolvedDistrictId = looksLikeUuid.test(String(districtId || '').trim())
+            ? String(districtId).trim()
+            : null;
         if (!resolvedDistrictId) {
             const { sequelize } = require('../db/index.js');
             const [districts] = await sequelize.query('SELECT district_id FROM districts LIMIT 1');

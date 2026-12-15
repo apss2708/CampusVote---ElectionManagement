@@ -5,16 +5,13 @@
 
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { startAuthentication } from '@simplewebauthn/browser'
 import { 
   adminLogin, 
   emailLogin, 
-  aadhaarVerify, 
-  getPasskeyLoginOptions, 
-  verifyPasskeyLogin 
+  aadhaarVerify
 } from '../api/auth.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Fingerprint, Shield, Lock } from 'lucide-react'
+import { ArrowLeft, Shield, Lock } from 'lucide-react'
 import { 
   Button, Input, Card, Alert, Badge, Tabs 
 } from './ui'
@@ -23,12 +20,11 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [activeTab, setActiveTab] = useState('voter') // 'voter' or 'admin'
-  const [voterMethod, setVoterMethod] = useState('email') // 'email', 'aadhaar', 'biometric'
+  const [voterMethod, setVoterMethod] = useState('email') // 'email', 'aadhaar'
   
   const [adminForm, setAdminForm] = useState({ username: '', password: '' })
   const [emailForm, setEmailForm] = useState({ email: '', password: '' })
   const [aadhaarNumber, setAadhaarNumber] = useState('')
-  const [passkeyEmail, setPasskeyEmail] = useState('')
   
   const [status, setStatus] = useState(null)
   const [studentFound, setStudentFound] = useState(null)
@@ -37,7 +33,7 @@ export default function LoginPage() {
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const method = params.get('method')
-    if (method && ['aadhaar', 'email', 'biometric'].includes(method)) {
+    if (method && ['aadhaar', 'email'].includes(method)) {
       setVoterMethod(method)
     }
   }, [location])
@@ -47,7 +43,7 @@ export default function LoginPage() {
     if (activeTab === 'admin') {
       setAdminForm({ username: 'admin', password: 'admin123' })
     } else {
-      setEmailForm({ email: 'student@demo.edu', password: 'demo1234' })
+      setEmailForm({ email: 'stu0001@krmangalam.edu', password: 'Vote@1234' })
     }
   }
 
@@ -75,13 +71,14 @@ export default function LoginPage() {
           warning: 'Voter record not found, but you are a registered student.',
           message: 'Would you like to complete your voter registration?'
         })
-        setStudentFound(err.student)
+        setStudentFound(err.data?.student || null)
       } else if (err.code === 'VOTER_NOT_FOUND' || err.status === 404) {
         setStatus({ 
           warning: 'No account associated with this email.',
           message: 'If you are a new student, you can register your voter identity now.',
           isNewUser: true
         })
+        setStudentFound(null)
       } else if (err.code === 'APPROVAL_PENDING') {
         setStatus({ info: 'Your registration is still pending admin approval. Please check back later.' })
       } else {
@@ -98,41 +95,11 @@ export default function LoginPage() {
       setStatus({ success: res.message })
       // Simulation: after verification, guide to register or login via biometric
       setTimeout(() => {
-        setVoterMethod('biometric')
+        setVoterMethod('email')
         setStatus(null)
       }, 2000)
     } catch (err) {
       setStatus({ error: err.error || 'Identity verification failed. Please ensure the number is correct.' })
-    }
-  }
-
-  const handlePasskeyLogin = async (e) => {
-    e.preventDefault()
-    if (!passkeyEmail) return setStatus({ error: 'Email is required for Passkey lookup' })
-    
-    setStatus('loading')
-    try {
-      // 1. Get options from backend
-      const options = await getPasskeyLoginOptions(passkeyEmail)
-      
-      // 2. Start WebAuthn authentication
-      const assertionResponse = await startAuthentication(options)
-      
-      // 3. Verify with backend
-      await verifyPasskeyLogin(passkeyEmail, assertionResponse)
-      
-      navigate('/app/voter')
-    } catch (err) {
-      console.error(err)
-      if (err.code === 'BIOMETRIC_NOT_REGISTERED' || err.status === 404) {
-        setStatus({ 
-          info: 'Biometric registration not found.',
-          message: 'Please log in with institutional credentials to begin registration, or visit the campus administrator for biometric mapping.',
-          action: () => setVoterMethod('email')
-        })
-      } else {
-        setStatus({ error: err.error || err.message || 'Biometric authentication failed. Ensure you are using a registered device.' })
-      }
     }
   }
 
@@ -144,7 +111,6 @@ export default function LoginPage() {
   const voterMethodTabs = [
     { key: 'email', label: 'Institutional ID' },
     { key: 'aadhaar', label: 'Aadhaar' },
-    { key: 'biometric', label: 'Biometric' },
   ]
 
   return (
@@ -209,7 +175,7 @@ export default function LoginPage() {
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        onSubmit={voterMethod === 'email' ? handleEmailLogin : voterMethod === 'aadhaar' ? handleAadhaarVerify : handlePasskeyLogin}
+                        onSubmit={voterMethod === 'email' ? handleEmailLogin : handleAadhaarVerify}
                       >
                         {/* Email Login Form */}
                         {voterMethod === 'email' && (
@@ -282,52 +248,9 @@ export default function LoginPage() {
                           </div>
                         )}
 
-                        {/* Biometric Login Form */}
-                        {voterMethod === 'biometric' && (
-                          <div key="biometric-fields" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cv-space-6)' }}>
-                            <div style={{ textAlign: 'center', padding: 'var(--cv-space-4) 0' }}>
-                              <div style={{ 
-                                width: '80px', 
-                                height: '80px', 
-                                borderRadius: '50%', 
-                                border: '3px solid var(--cv-brand)', 
-                                margin: '0 auto var(--cv-space-4)', 
-                                display: 'flex', 
-                                alignItems: 'center', 
-                                justifyContent: 'center', 
-                                background: 'var(--cv-brand-subtle)'
-                              }}>
-                                <Fingerprint size={36} style={{ color: 'var(--cv-brand)' }} />
-                              </div>
-                              <p className="cv-h4 cv-mb-2">Biometric Authentication</p>
-                              <p className="cv-body cv-text-muted" style={{ maxWidth: '40ch', margin: '0 auto var(--cv-space-6)' }}>
-                                Use your device's native biometric (TouchID / FaceID / Windows Hello) for the most secure login.
-                              </p>
-                            </div>
-                            
-                            <Input
-                              label="Registered Email"
-                              type="email"
-                              value={passkeyEmail}
-                              onChange={(e) => setPasskeyEmail(e.target.value)}
-                              placeholder="email@example.com"
-                              required
-                              autoComplete="email"
-                            />
-                            
-                            <Alert variant="info" className="cv-bg-brand-subtle cv-border-brand cv-text-brand" style={{ borderLeftWidth: '3px' }}>
-                              Biometric login requires a registered device. If you haven't completed biometric registration, please{' '}
-                              <button 
-                                type="button" 
-                                className="cv-link cv-body-sm cv-font-semibold"
-                                onClick={() => setVoterMethod('email')}
-                              >
-                                sign in with your email
-                              </button>{' '}
-                              first.
-                            </Alert>
-                          </div>
-                        )}
+                        {/* Biometric / passkey login is intentionally not
+                            offered here: the backend has no WebAuthn
+                            ceremony endpoints, so the tab only ever failed. */}
 
                         <Button 
                           type="submit" 
@@ -340,9 +263,7 @@ export default function LoginPage() {
                             ? 'Authenticating...' 
                             : (voterMethod === 'aadhaar' 
                                 ? 'Verify Identity' 
-                                : voterMethod === 'biometric' 
-                                  ? 'Sign in with Biometrics' 
-                                  : 'Sign In')}
+                                : 'Sign In')}
                         </Button>
                       </form>
                     </AnimatePresence>

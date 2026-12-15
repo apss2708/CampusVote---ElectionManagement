@@ -15,6 +15,8 @@ import LoginPage from './components/LoginPage.jsx'
 import SignupPage from './components/SignupPage.jsx'
 import DemoPage from './components/DemoPage.jsx'
 import NotFound from './components/NotFound.jsx'
+import AccountProfile from './components/AccountProfile.jsx'
+import AccountSettings from './components/AccountSettings.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { Menu, X, User, Settings, LogOut, ChevronDown } from 'lucide-react'
 import { getStoredAdmin, getStoredVoter, logout, isAdminSession } from './api/auth.js'
@@ -39,6 +41,7 @@ const LazyAdminPage = lazy(() => import('./components/AdminPage.jsx'))
 const LazyCandidatePortal = lazy(() => import('./components/CandidatePortal.jsx'))
 const LazyVerificationPortal = lazy(() => import('./components/VerificationPortal.jsx'))
 const LazyStudentManagement = lazy(() => import('./components/StudentManagement.jsx'))
+const LazyPublicResults = lazy(() => import('./components/PublicResults.jsx'))
 const ROLE_TABS = [
   { id: 'voter', label: 'Voter', path: '/app/voter' },
   { id: 'candidate', label: 'Candidate', path: '/app/candidate' },
@@ -93,7 +96,7 @@ function WorkspaceShell() {
       case 'observer': return 'Live Monitoring Active'
       case 'admin': return 'Returning Officer Controls'
       case 'students': return 'Academic Records Center'
-      case 'verify': return 'Blockchain Verification'
+      case 'verify': return 'Receipt Verification'
       default: return 'Review Workspace'
     }
   }, [activeRole])
@@ -201,6 +204,8 @@ function WorkspaceShell() {
           <Route path="/verify" element={<PageSuspense><LazyVerificationPortal /></PageSuspense>} />
           <Route path="/students" element={adminSession ? <PageSuspense><LazyStudentManagement /></PageSuspense> : <Navigate to="/app/dashboard" replace />} />
           <Route path="/create" element={<CreateAccount />} />
+          <Route path="/profile" element={<AccountProfile />} />
+          <Route path="/settings" element={<AccountSettings />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
@@ -225,7 +230,7 @@ function WorkspaceShell() {
         </div>
         <div className="cv-app-footer__legal">
           <p>© {new Date().getFullYear()} CampusVote — Secure Digital Election Platform</p>
-          <p className="cv-app-footer__version">v1.0.0 · Institutional License</p>
+          <p className="cv-app-footer__version">v1.0.0</p>
         </div>
       </footer>
     </>
@@ -243,10 +248,10 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/demo" element={<DemoPage />} />
-              <Route path="/about" element={<LegalPage title="About CampusVote" body="CampusVote is an enterprise-grade election management system designed exclusively for higher education institutions. Our platform integrates biometric identity verification, immutable blockchain auditing, and real-time fraud monitoring to deliver secure, transparent, and scalable digital elections. Engineered to meet the rigorous demands of institutional governance, CampusVote ensures voter privacy while maintaining deterministic auditability." />} />
-              <Route path="/privacy" element={<LegalPage title="Privacy Policy" body="CampusVote operates under a strict data minimization protocol. Voter identity processing, including biometric matching, occurs exclusively within the isolated institutional terminal environment. Biometric templates are generated ephemerally and are never transmitted to our central servers or written to the blockchain. All election event data is cryptographically hashed, rendering individual ballots mathematically detached from plaintext voter identities. System access logs and configuration changes are retained for compliance review under applicable regional privacy regulations (including GDPR and CCPA alignments)." />} />
+              <Route path="/about" element={<LegalPage title="About CampusVote" body="CampusVote is an election management system for universities and student organizations. It handles the full lifecycle of an election: importing a voter roll, defining departments and candidates, opening and closing the polls, publishing results, and keeping an append-only record of every privileged action for officers and observers to review. Ballot choices are stored separately from voter profile data so that eligibility can be proven without revealing how anyone voted." />} />
+              <Route path="/privacy" element={<LegalPage title="Privacy Policy" body="CampusVote collects only what an election needs to run: the voter roll supplied by the institution (name, roll number, institutional email), the account credentials you create, and the audit events produced while the system is used. Ballot choices are recorded in a store that is separate from profile data, so a vote cannot be joined back to the person who cast it. Passwords are stored only as salted bcrypt hashes; API tokens are short-lived and held in your browser session. Access logs and configuration changes are retained so that officers can review how an election was administered. Institutions remain the data controller for their own student records and can request deletion of an account at any time." />} />
               <Route path="/terms" element={<LegalPage title="Terms of Service" body="By accessing the CampusVote platform, participating institutions agree to adhere to all local, state, and federal laws regarding data collection, election integrity, and digital accessibility. The institution maintains ownership of all proprietary election data, utilizing CampusVote purely as a data processor. Election administrators bear sole responsibility for configuring lawful election parameters, configuring accurate voter rolls, and resolving voter grievances. CampusVote provides software 'as-is' for the duration of the institutional contract term." />} />
-              <Route path="/pricing" element={<LegalPage title="Institutional Pricing" body="CampusVote is licensed on an annual enterprise contract model. Pricing is stratified based on the institution's enrolled student population, the number of required physical voting terminals (CampusVote Kiosks), and the selected SLA tier (Standard, Premium, or Mission-Critical). Baseline implementations start at $25,000/year, encompassing the core software platform, unlimited elections, and standard fraud monitoring. Optional add-ons include biometric hardware leasing and dedicated on-site support engineers. Contact enterprise@campusvote.io for a customized deployment estimate." />} />
+              <Route path="/results" element={<PageSuspense><LazyPublicResults /></PageSuspense>} />
               <Route path="/app/*" element={<ProtectedRoute><WorkspaceShell /></ProtectedRoute>} />
 
               <Route path="/voter" element={<Navigate to="/app/voter" replace />} />

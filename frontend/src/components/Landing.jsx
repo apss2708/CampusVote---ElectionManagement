@@ -2,6 +2,21 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loadElectionSnapshot } from '../lib/electionSnapshot.js'
 
+const DASH = '—'
+
+function Skeleton({ width }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width, height: '18px', background: 'var(--cv-line-soft)', borderRadius: '4px', display: 'inline-block' }}
+    />
+  )
+}
+
+/**
+ * Workspace home (/app) — a live status board for the current election.
+ * Every figure is read from the API; absent values render as an em dash.
+ */
 export default function Landing() {
   const navigate = useNavigate()
   const [snapshot, setSnapshot] = useState(null)
@@ -15,21 +30,48 @@ export default function Landing() {
     return () => { mounted = false }
   }, [])
 
-  const isLoading = !snapshot
-  const terminalsActive = snapshot?.terminalsActive ?? 0
+  const loading = !snapshot
+  const ready = !!snapshot?.ready
+  const hasElection = !!snapshot?.hasElection
+
+  const electionName = snapshot?.electionName || 'No election configured'
+  const statusLabel = snapshot?.statusLabel || DASH
+  const closesIn = snapshot?.closesInLabel || DASH
   const totalVotes = snapshot?.totalVotes ?? 0
-  const totalRegistered = snapshot?.totalVoters ?? snapshot?.totalRegistered ?? 0
-  const closesInText = snapshot?.closesInLabel || 'Closes soon'
-  const electionName = snapshot?.electionName || 'Student council election'
+  const totalVoters = snapshot?.totalVoters ?? null
+  const turnoutPct = snapshot?.turnoutPct ?? null
+  const candidateCount = snapshot?.candidateCount ?? 0
+  const windowLabel = snapshot?.windowLabel || DASH
+
+  const turnout =
+    turnoutPct != null ? `${turnoutPct.toFixed(1)}%` : totalVotes > 0 ? `${totalVotes} cast` : DASH
+  const turnoutWidth =
+    turnoutPct != null ? Math.min(Math.max(turnoutPct, 0), 100) : 0
+
+  const votesLine =
+    totalVoters != null
+      ? `${totalVotes.toLocaleString()} of ${totalVoters.toLocaleString()} registered voters have voted`
+      : `${totalVotes.toLocaleString()} ballot${totalVotes === 1 ? '' : 's'} recorded`
+
+  const statusLine = loading
+    ? 'Fetching live election status…'
+    : !ready
+      ? 'Election status unavailable — the service did not respond.'
+      : !hasElection
+        ? 'No election has been configured yet.'
+        : `${statusLabel} · ${closesIn} · ${totalVotes.toLocaleString()} ballots cast`
 
   return (
     <section className="landing-page">
       <div className="landing-hero">
         <div className="landing-hero__copy">
-          <p className="section-kicker">Student Council Election 2026</p>
-          <h1>Run your campus election with absolute integrity.</h1>
+          <p className="section-kicker">
+            {loading ? 'Campus election' : hasElection ? electionName : 'Workspace'}
+          </p>
+          <h1>Run your campus election with integrity.</h1>
           <p className="landing-hero__lede">
-            Your vote is anonymous, instant, and permanently verifiable. It takes 2 minutes.
+            Ballots are recorded separately from voter profiles, and every privileged
+            action lands in the audit log. Open the desk you need from the tabs above.
           </p>
 
           <div className="landing-hero__actions" style={{ marginTop: '24px' }}>
@@ -37,21 +79,33 @@ export default function Landing() {
               Go to my ballot
             </button>
             <button type="button" className="button button--ghost" onClick={() => navigate('/app/verify')}>
-              Verify results
+              Verify a receipt
             </button>
           </div>
 
           <div className="surface-card" style={{ marginTop: '48px', padding: '24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <span style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--cv-ink)' }}>Live Turnout</span>
-              <span style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--cv-brand-700)' }}>{Math.min((totalVotes / Math.max(totalRegistered || 1, 1) * 100), 100).toFixed(1)}%</span>
+              <span style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--cv-ink)' }}>Turnout</span>
+              <span style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--cv-brand-700)' }}>
+                {loading ? <Skeleton width="56px" /> : turnout}
+              </span>
             </div>
-            <div style={{ height: '16px', background: 'var(--cv-line-soft)', borderRadius: '999px', overflow: 'hidden', marginBottom: '16px' }}>
-              <div style={{ width: `${Math.min((totalVotes / Math.max(totalRegistered || 1, 1) * 100), 100)}%`, height: '100%', background: 'var(--cv-brand-700)', borderRadius: '999px', transition: 'width 1s ease-out' }}></div>
+            <div
+              style={{
+                height: '16px', background: 'var(--cv-line-soft)', borderRadius: '999px',
+                overflow: 'hidden', marginBottom: '16px',
+              }}
+            >
+              <div
+                style={{
+                  width: `${turnoutWidth}%`, height: '100%', background: 'var(--cv-brand-700)',
+                  borderRadius: '999px', transition: 'width 1s ease-out',
+                }}
+              />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--cv-ink-muted)', fontSize: '0.9rem' }}>
-              <span>{totalVotes.toLocaleString()} of {totalRegistered?.toLocaleString() || '4,230'} classmates have voted</span>
-              <span>Polls close in 4h 22m</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--cv-ink-muted)', fontSize: '0.9rem', gap: '12px', flexWrap: 'wrap' }}>
+              <span>{loading ? <Skeleton width="210px" /> : votesLine}</span>
+              <span>{loading ? <Skeleton width="90px" /> : closesIn}</span>
             </div>
           </div>
         </div>
@@ -59,41 +113,41 @@ export default function Landing() {
         <div className="landing-hero__panel">
           <div className="hero-panel__header">
             <span className="section-kicker">Status</span>
-            {isLoading ? (
-              <span className="hero-panel__badge" style={{ color: 'transparent', background: 'var(--cv-line-soft)', width: '150px' }}>Loading...</span>
+            {loading ? (
+              <span className="hero-panel__badge" style={{ color: 'transparent', background: 'var(--cv-line-soft)', width: '150px' }}>Loading…</span>
             ) : (
-              <span className="hero-panel__badge">{electionName}</span>
+              <span className="hero-panel__badge">{statusLabel}</span>
             )}
           </div>
 
           <div className="status-strip">
             <span className="status-dot" />
-            {isLoading ? 'Fetching live election status...' : `Election live - ${closesInText} - Polls open now - ${totalVotes.toLocaleString()} votes cast`}
+            {statusLine}
           </div>
 
           <div className="hero-panel__rail hero-panel__rail--system">
             <div>
-              <span>Terminals active</span>
-              {isLoading ? (
-                <strong style={{ width: '80px', height: '24px', background: 'var(--cv-line-strong)', borderRadius: '4px', display: 'inline-block' }} />
+              <span>Candidates on ballot</span>
+              {loading ? (
+                <Skeleton width="80px" />
               ) : (
-                <strong>{terminalsActive} terminals</strong>
+                <strong>{hasElection ? `${candidateCount}` : DASH}</strong>
               )}
             </div>
             <div>
-              <span>Votes cast</span>
-              {isLoading ? (
-                <strong style={{ width: '120px', height: '24px', background: 'var(--cv-line-strong)', borderRadius: '4px', display: 'inline-block' }} />
+              <span>Ballots recorded</span>
+              {loading ? (
+                <Skeleton width="80px" />
               ) : (
-                <strong>{totalVotes.toLocaleString()} ballots</strong>
+                <strong>{totalVotes.toLocaleString()}</strong>
               )}
             </div>
             <div>
-              <span>Last ballot</span>
-              {isLoading ? (
-                <strong style={{ width: '90px', height: '24px', background: 'var(--cv-line-strong)', borderRadius: '4px', display: 'inline-block' }} />
+              <span>Voting window</span>
+              {loading ? (
+                <Skeleton width="140px" />
               ) : (
-                <strong>3 minutes ago</strong>
+                <strong style={{ fontWeight: 600 }}>{windowLabel}</strong>
               )}
             </div>
           </div>
@@ -101,7 +155,7 @@ export default function Landing() {
           <div className="operator-strip">
             <span className="operator-pill">
               <span className="operator-pill__dot" />
-              Fraud monitoring: Healthy <span className="status-cursor" />
+              Audit log: recording <span className="status-cursor" />
             </span>
           </div>
         </div>
@@ -112,10 +166,15 @@ export default function Landing() {
           <div className="surface-card modal-content" style={{ padding: '40px' }}>
             <h2>Welcome to CampusVote</h2>
             <p>
-              This is a secure, enterprise-grade election management platform designed exclusively for higher education. Our platform ensures that your vote is anonymized, instantly tallied, and cryptographically secured.
+              This workspace is where an election is configured, a voter roll is
+              imported, ballots are cast, and results are published. Every
+              privileged action is written to an audit log that officers and
+              observers can review together.
             </p>
             <p>
-              As a voter, you will authenticate via a secure terminal using localized biometric matching. No personal biometric data is stored or transmitted beyond the verification step.
+              Sign in with your institutional email to reach your ballot. Your
+              choice is stored separately from your profile, so the record that
+              proves you were eligible never reveals how you voted.
             </p>
             <div style={{ marginTop: '32px', display: 'flex', justifyContent: 'flex-end' }}>
               <button

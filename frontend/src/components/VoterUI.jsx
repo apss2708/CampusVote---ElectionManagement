@@ -15,6 +15,51 @@ const LOCALES = [
   { code: 'mr', lang: 'mr-IN', label: 'म', name: 'Marathi' },
 ]
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Session commitment sent as `biometricHash`.
+ *
+ * The API contract requires a 64-character hex value there. The browser
+ * ballot has no fingerprint sensor, so instead of shipping a placeholder
+ * string (which the backend rejected, breaking every direct vote) we send a
+ * real SHA-256 over the ballot context — it binds voter, election, candidate
+ * and time together. Falls back to a non-cryptographic 64-hex digest when
+ * SubtleCrypto is unavailable (insecure context).
+ */
+async function sessionCommitment(parts) {
+  const input = parts.map((p) => String(p ?? '')).join('|')
+  try {
+    if (globalThis.crypto?.subtle) {
+      const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
+    }
+  } catch { /* fall through to the plain digest */ }
+
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  let h3 = 0x9e3779b9
+  let h4 = 0x85ebca6b
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
+    h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0
+    h3 = Math.imul(h3 ^ (c + i), 0xc2b2ae35) >>> 0
+    h4 = Math.imul(h4 + (c << 3), 0x27d4eb2f) >>> 0
+  }
+  const hex = (n) => (n >>> 0).toString(16).padStart(8, '0')
+  return (hex(h1) + hex(h2) + hex(h3) + hex(h4) + hex(h1 ^ h2) + hex(h3 ^ h4) + hex(h1 + h3) + hex(h2 + h4)).slice(0, 64)
+}
+
+/** District UUID for the signed-in voter, read from the stored session. */
+function resolveDistrict(voter) {
+  const fromSession = (() => {
+    try { return JSON.parse(localStorage.getItem('voter_info')) } catch { return null }
+  })()
+  const candidates = [voter?.districtId, voter?.district_id, fromSession?.districtId, fromSession?.district_id]
+  return candidates.find((value) => typeof value === 'string' && UUID_RE.test(value)) || null
+}
+
 const COPY = {
   en: {
     welcome: 'Secure Polling Station. Identity check takes < 2 minutes.',
@@ -27,7 +72,7 @@ const COPY = {
     choose: 'Official Candidate Selection',
     change: 'Revise Selection',
     confirm: 'Confirm Official Ballot',
-    casting: 'Securing encrypted ballot on the blockchain...',
+    casting: 'Recording your ballot...',
     receipt: 'Electronic Ballot Receipt Generated',
     done: 'End Session',
     back: 'Previous Step',
@@ -253,9 +298,7 @@ function createDemoReceipt(candidate) {
   return {
     receiptId,
     timestamp: new Date().toISOString(),
-    blockchainTxId: `0x${Math.random().toString(16).slice(2, 18).padEnd(16, '0')}`,
     terminalId: 'TERM-WEB-001',
-    blockNumber: 10000 + Math.floor(Math.random() * 900),
     candidateName: candidate?.name || 'Candidate',
   }
 }
@@ -480,12 +523,25 @@ export default function VoterUI() {
           return
         }
 
+        const district = resolveDistrict(state.voter)
+        if (!district) {
+          throw Object.assign(
+            new Error('Your voter record has no district assigned, so the ballot cannot be attributed. Ask an election officer to complete your registration.'),
+            { status: 422 },
+          )
+        }
+
         const response = await submitVote({
           candidateId: state.selectedCandidate.id,
           voterId: state.voter?.voterId,
           electionId: state.election?.election_id || state.election?.id,
-          district: state.voter?.districtId || 'General',
-          biometricHash: 'verified-session-token',
+          district,
+          biometricHash: await sessionCommitment([
+            state.voter?.voterId,
+            state.election?.election_id || state.election?.id,
+            state.selectedCandidate.id,
+            Date.now(),
+          ]),
           terminalId: 'TERM-WEB-001',
           nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
           timestamp: Date.now(),
@@ -515,23 +571,50 @@ export default function VoterUI() {
           return
         }
 
+        // Only a transport failure (no HTTP response) means the ballot may
+        // not have reached the server. A 4xx/5xx is a definite rejection —
+        // queueing it would show the voter a "Vote registered" receipt for a
+        // ballot that was never recorded.
+        if (error.status) {
+          setState((current) => ({
+            ...current,
+            error: error.message || 'The ballot could not be recorded.',
+            note: error.data?.details?.map((d) => d.message).join(' · ') || null,
+            step: 'confirm',
+          }))
+          return
+        }
+
         const queuedVote = {
           candidateId: state.selectedCandidate?.id,
           voterId: state.voter?.voterId,
           electionId: state.election?.election_id || state.election?.id,
-          district: state.voter?.districtId || 'General',
-          biometricHash: 'verified-session-token',
+          district: resolveDistrict(state.voter),
+          biometricHash: await sessionCommitment([
+            state.voter?.voterId,
+            state.election?.election_id || state.election?.id,
+            state.selectedCandidate?.id,
+            Date.now(),
+          ]),
           terminalId: 'TERM-WEB-001',
           nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
           timestamp: Date.now(),
+        }
+        if (!queuedVote.district) {
+          setState((current) => ({
+            ...current,
+            error: error.message || 'The ballot could not be recorded.',
+            step: 'confirm',
+          }))
+          return
         }
         const nextQueue = [...loadPendingQueue(), queuedVote]
         savePendingQueue(nextQueue)
         setOfflineQueue(nextQueue)
         setState((current) => ({
           ...current,
-          error: `Network issue: ${error.message}. Vote queued for secure sync.`,
-          note: `Offline queue size: ${nextQueue.length}. Estimated sync ETA: ${Math.max(2, nextQueue.length * 2)} minutes.`,
+          error: `No connection to the election service (${error.message}). Your ballot is held on this device and will be submitted automatically once the connection returns.`,
+          note: `${nextQueue.length} ballot${nextQueue.length === 1 ? '' : 's'} waiting to sync.`,
           receipt: {
             receiptId: `OFFLINE-${Date.now()}`,
             queued: true,
@@ -562,8 +645,19 @@ export default function VoterUI() {
       const remaining = []
       for (const queuedVote of queue) {
         try {
-          await submitVote(queuedVote)
-        } catch {
+          // The server rejects ballots outside a 5-minute timestamp window
+          // and rejects a reused nonce, so a queued vote could never sync
+          // with its original values. Re-issue both; the (voter, election)
+          // unique index still prevents a second ballot.
+          await submitVote({
+            ...queuedVote,
+            timestamp: Date.now(),
+            nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          })
+        } catch (syncError) {
+          // A definitive rejection will never succeed on retry — drop it so
+          // the queue does not grow forever. Keep transport failures.
+          if (syncError?.status && syncError.status < 500) continue
           remaining.push(queuedVote)
         }
       }
@@ -1091,8 +1185,14 @@ export default function VoterUI() {
             ) : (
               <FadeInUp className="center" style={{ gap: '24px' }}>
                 <div className="cv-voter-alert" style={{ maxWidth: '520px', width: '100%', textAlign: 'left' }}>
-                  <strong style={{ display: 'block', marginBottom: '4px' }}>{state.receipt.status || 'Vote registered'}</strong>
-                  <span>Fingerprint-based vote recorded successfully in the system.</span>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>
+                    {state.receipt.queued ? 'Ballot queued — not yet submitted' : (state.receipt.status || 'Vote registered')}
+                  </strong>
+                  <span>
+                    {state.receipt.queued
+                      ? 'This device lost contact with the election service. Your ballot is stored here and will be submitted automatically when the connection returns — this receipt is not a confirmation of a recorded vote.'
+                      : 'Your ballot has been recorded. Keep the receipt below — it is the only way to confirm your vote was counted.'}
+                  </span>
                 </div>
                 <motion.div 
                   initial={{ scale: 0, rotate: -180 }}
@@ -1112,8 +1212,8 @@ export default function VoterUI() {
                     <strong style={{ fontSize: '1.1rem' }}>{state.selectedCandidate?.name}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-                    <span style={{ fontWeight: 600, opacity: 0.6 }}>Blockchain Block</span>
-                    <strong style={{ color: 'var(--cv-success-700)' }}>#{state.receipt.blockNumber || '82931'}</strong>
+                    <span style={{ fontWeight: 600, opacity: 0.6 }}>Recorded at</span>
+                    <strong>{state.receipt.timestamp ? new Date(state.receipt.timestamp).toLocaleString() : '—'}</strong>
                   </div>
                   {state.receipt.tokenId ? (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>

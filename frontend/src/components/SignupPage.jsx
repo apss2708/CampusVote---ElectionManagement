@@ -24,7 +24,6 @@ export default function SignupPage() {
     rollNumber: '',
     email: '',
     fullName: '',
-    districtId: '',
     password: '',
     confirmPassword: '',
     aadharNumber: '',
@@ -41,15 +40,15 @@ export default function SignupPage() {
         ...prev,
         rollNumber: s.rollNumber || '',
         email: s.email || '',
-        fullName: s.fullName || ''
+        fullName: s.fullName || s.name || ''
       }))
     }
   }, [location.state])
 
   const canProceed = useMemo(() => {
-    if (currentStep === 0) return form.rollNumber.trim().length > 3 && (form.email && form.email.includes('@'))
-    if (currentStep === 1) return form.fullName.trim().length > 2 && form.districtId.trim().length > 0
-    if (currentStep === 2) return (form.password && form.password.length >= 6) && form.password === form.confirmPassword
+    if (currentStep === 0) return form.rollNumber.trim().length >= 3 && !!(form.email && form.email.includes('@'))
+    if (currentStep === 1) return form.fullName.trim().length >= 2
+    if (currentStep === 2) return (form.password && form.password.length >= 8) && form.password === form.confirmPassword
     if (currentStep === 3) {
       const rawDigits = form.aadharNumber.replace(/\s/g, '')
       return /^\d{12}$/.test(rawDigits)
@@ -68,27 +67,37 @@ export default function SignupPage() {
     setStatus('loading')
     try {
       const rawAadhaar = form.aadharNumber.replace(/\s/g, '')
-      const districtIdValue = form.districtId.trim()
-      const districtId = /^[0-9a-fA-F-]{36}$/.test(districtIdValue) ? districtIdValue : undefined
       
       const response = await registerVoter({
-        rollNumber: form.rollNumber,
-        email: form.email,
+        rollNumber: form.rollNumber.trim(),
+        email: form.email.trim(),
         password: form.password,
-        fullName: form.fullName,
+        fullName: form.fullName.trim(),
         aadharNumber: rawAadhaar,
-        districtId
       })
       
       setVoterId(response.voterId || response.voter?.voterId)
       setStatus('success')
     } catch (err) {
-      setStatus({ error: err.error || err.message || 'Registration failed. Please try again.' })
+      // Surface the field-level messages the API returns, not just the
+      // generic "Validation failed" headline.
+      const details = err.data?.details
+      const detailText = Array.isArray(details) && details.length
+        ? details.map((d) => d.message).join(' · ')
+        : null
+      setStatus({ error: detailText || err.message || 'Registration failed. Please try again.' })
     }
   }
 
-  const nextStep = () => setCurrentStep(prev => Math.min(prev + 1, STEPS.length - 1))
-  const prevStep = () => setCurrentStep(prev => Math.max(prev - 1, 0))
+  const nextStep = () => {
+    setStatus((s) => (s && s.error ? null : s))
+    setCurrentStep(prev => Math.min(prev + 1, STEPS.length - 1))
+  }
+  const prevStep = () => {
+    setStatus((s) => (s && s.error ? null : s))
+    setCurrentStep(prev => Math.max(prev - 1, 0))
+  }
+  const goBack = () => (currentStep === 0 ? navigate('/login') : prevStep())
 
   // SUCCESS STATE
   if (status === 'success') {
@@ -107,7 +116,7 @@ export default function SignupPage() {
             style={{ 
               width: '72px', height: '72px', borderRadius: '50%', background: 'var(--cv-brand-700)', 
               color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '28px', margin: '0 auto 24px', boxShadow: '0 8px 24px rgba(26, 92, 58, 0.3)'
+              fontSize: '28px', margin: '0 auto 24px', boxShadow: '0 8px 24px rgba(30, 58, 138, 0.3)'
             }}
           >
             ✓
@@ -142,16 +151,20 @@ export default function SignupPage() {
 
   return (
     <section className="portal-page portal-page--narrow">
-      {/* Back navigation */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+      {/* Back navigation — the row always renders (stable layout) but the
+          control only appears on step 1; later steps use the Back /
+          Continue row at the bottom of the card. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px', minHeight: '36px' }}>
+        {currentStep === 0 && (
         <button 
           type="button" 
-          onClick={() => navigate(currentStep === 0 ? '/login' : undefined)}
+          onClick={goBack}
           style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--cv-ink-soft)', fontSize: '0.9rem', padding: '8px 0' }}
         >
           <ArrowLeft size={16} />
-          {currentStep === 0 ? 'Back to Login' : ''}
+          Back to Login
         </button>
+        )}
       </div>
 
       <FadeInUp className="section-heading" style={{ textAlign: 'center' }}>
@@ -209,9 +222,14 @@ export default function SignupPage() {
                 <input 
                   className="field-input" value={form.rollNumber}
                   onChange={e => setForm({...form, rollNumber: e.target.value})}
-                  placeholder="e.g. 2024CS101"
+                  placeholder="e.g. STU0001"
+                  autoComplete="off"
                   style={{ padding: '14px 18px', borderRadius: '12px' }}
                 />
+                <div style={{ marginTop: '8px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)' }}>
+                  Must match a roll number on your institution's student list.
+                  {' '}<strong>Demo:</strong> STU0001 – STU0100 are preloaded.
+                </div>
               </div>
               <div className="field-group">
                 <label className="field-label">Student Email Address</label>
@@ -219,6 +237,7 @@ export default function SignupPage() {
                   className="field-input" type="email" value={form.email}
                   onChange={e => setForm({...form, email: e.target.value})}
                   placeholder="student@university.edu"
+                  autoComplete="email"
                   style={{ padding: '14px 18px', borderRadius: '12px' }}
                 />
               </div>
@@ -239,17 +258,13 @@ export default function SignupPage() {
                   className="field-input" value={form.fullName}
                   onChange={e => setForm({...form, fullName: e.target.value})}
                   placeholder="Ayush Sharma"
+                  autoComplete="name"
                   style={{ padding: '14px 18px', borderRadius: '12px' }}
                 />
               </div>
-              <div className="field-group">
-                <label className="field-label">District / Department ID</label>
-                <input 
-                  className="field-input" value={form.districtId}
-                  onChange={e => setForm({...form, districtId: e.target.value})}
-                  placeholder="e.g. DIST-001 or Computer Science"
-                  style={{ padding: '14px 18px', borderRadius: '12px' }}
-                />
+              <div className="surface-note surface-note--info">
+                Your campus district is assigned automatically from your institution's
+                configuration — no extra details needed.
               </div>
             </motion.div>
           )}
@@ -267,7 +282,8 @@ export default function SignupPage() {
                 <input 
                   className="field-input" type="password" value={form.password}
                   onChange={e => setForm({...form, password: e.target.value})}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
                   style={{ padding: '14px 18px', borderRadius: '12px' }}
                 />
               </div>
@@ -281,8 +297,13 @@ export default function SignupPage() {
                 />
               </div>
               {form.confirmPassword && form.password !== form.confirmPassword && (
-                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: 'var(--cv-brand-700)', fontSize: '0.85rem', marginTop: '12px', fontWeight: 500 }}>
+                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: 'var(--cv-danger)', fontSize: '0.85rem', marginTop: '12px', fontWeight: 500 }}>
                   Passwords do not match
+                </motion.p>
+              )}
+              {form.password && form.password.length < 8 && (
+                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: 'var(--cv-ink-soft)', fontSize: '0.85rem', marginTop: '12px' }}>
+                  {8 - form.password.length} more character{8 - form.password.length === 1 ? '' : 's'} required (minimum 8)
                 </motion.p>
               )}
             </motion.div>
@@ -308,7 +329,7 @@ export default function SignupPage() {
                   style={{ padding: '16px 20px', borderRadius: '12px', fontSize: '1.1rem', letterSpacing: '0.1em' }}
                 />
               </div>
-              <div style={{ marginTop: '16px', padding: '12px 16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', borderLeft: '3px solid var(--cv-brand-700)' }}>
+              <div style={{ marginTop: '16px', padding: '12px 16px', background: 'rgba(30, 58, 138, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', borderLeft: '3px solid var(--cv-brand-700)' }}>
                 <strong>Demo mode</strong> — No real data is stored or verified. Use{' '}
                 <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 700 }} onClick={() => setForm({...form, aadharNumber: '0000 0000 0000'})}>
                   0000 0000 0000
@@ -330,7 +351,7 @@ export default function SignupPage() {
         <div style={{ display: 'flex', gap: '16px', marginTop: '40px' }}>
           <AnimatedButton 
             className="button button--ghost" style={{ flex: 1, padding: '14px' }}
-            onClick={currentStep === 0 ? () => navigate('/login') : prevStep}
+            onClick={goBack}
           >
             {currentStep === 0 ? 'Cancel' : 'Back'}
           </AnimatedButton>

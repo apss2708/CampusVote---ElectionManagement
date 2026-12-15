@@ -233,6 +233,12 @@ router.put('/applications/:id/status', authenticate, authorize('admin'), csrfPro
  */
 router.get('/:id', async (req, res) => {
     try {
+        // :id is a UUID column; a non-UUID path segment made Postgres throw
+        // a cast error and this handler answered 500 instead of 404.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id || ''))) {
+            return res.status(404).json({ success: false, error: 'Candidate not found' });
+        }
+
         const candidate = await Candidate.findByPk(req.params.id, {
             include: [{
                 model: Election,
@@ -372,6 +378,9 @@ router.post('/', authenticate, authorize('admin'), csrfProtection, validateCandi
  */
 router.put('/:id', authenticate, authorize('admin'), csrfProtection, async (req, res) => {
     try {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id || ''))) {
+            return res.status(404).json({ success: false, error: 'Candidate not found' });
+        }
         const candidate = await Candidate.findByPk(req.params.id, {
             include: [{
                 model: Election,
@@ -433,6 +442,9 @@ router.put('/:id', authenticate, authorize('admin'), csrfProtection, async (req,
 router.delete('/:id', authenticate, authorize('admin'), csrfProtection, async (req, res) => {
     try {
         const { id } = req.params;
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ''))) {
+            return res.status(404).json({ success: false, error: 'Candidate not found' });
+        }
 
         const candidate = await Candidate.findByPk(id, {
             include: [{

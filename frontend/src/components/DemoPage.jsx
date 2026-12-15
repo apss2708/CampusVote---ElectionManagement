@@ -301,7 +301,7 @@ export default function DemoPage() {
                <div style={{ fontSize: '2rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>
                  <AnimatedCounter value={18402} />
                </div>
-               <div style={{ fontSize: '0.85rem', color: 'var(--cv-success-700)', fontWeight: 600 }}>+12% vs last year</div>
+               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>61% of eligible voters</div>
                <div style={{ position: 'absolute', bottom: '-10px', right: '-10px', opacity: 0.1, transform: 'scale(1.5)' }}>
                  <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                </div>
@@ -313,21 +313,21 @@ export default function DemoPage() {
                <div style={{ fontSize: '2rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>
                  <AnimatedCounter value={100} suffix="/100" />
                </div>
-               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>Zero anomalies detected</div>
+               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>No anomalies in this run</div>
             </motion.div>
          </StaggerItem>
          <StaggerItem>
             <motion.div whileHover={{ y: -4 }} className="surface-card surface-card--stat" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '140px' }}>
                <span className="section-kicker">Avg. Voting Time</span>
                <div style={{ fontSize: '2rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>1m 42s</div>
-               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>Optimized throughput</div>
+               <div style={{ fontSize: '0.85rem', color: 'var(--cv-ink-soft)', fontWeight: 600 }}>Simulated median</div>
             </motion.div>
          </StaggerItem>
          <StaggerItem>
             <motion.div whileHover={{ y: -4 }} className="surface-card surface-card--stat" style={{ padding: '20px 24px', background: 'var(--cv-brand-700)', color: 'white', display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '140px' }}>
                <span className="section-kicker" style={{ color: 'rgba(255,255,255,0.7)' }}>Platform Status</span>
-               <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>SLA Tier 1</div>
-               <div style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>99.9% Uptime Verified</div>
+               <div style={{ fontSize: '1.8rem', fontWeight: 800, margin: '8px 0', lineHeight: 1 }}>All Systems Nominal</div>
+               <div style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>Demo environment</div>
             </motion.div>
          </StaggerItem>
       </StaggerContainer>
@@ -358,10 +358,10 @@ export default function DemoPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
            <div>
               <h2 style={{ margin: 0 }}>System Audit Proof</h2>
-              <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)' }}>Cryptographic anchoring logs for the 2025 election cycle</p>
+              <p style={{ margin: '4px 0', color: 'var(--cv-ink-soft)' }}>Simulated event log for the 2025 election cycle</p>
            </div>
            <button className="button button--ghost button--inline" onClick={() => {
-              const auditData = `CampusVote Audit Report\n========================\nElection: Student Council 2025\nTotal Votes: 18,402\nIntegrity Score: 100/100\nAnomalies Detected: 0\n\nGenesis Block: 0x4f...882a [09:00:01]\n10k Milestone: 0xf1...99bc [12:45:12]\nPolls Closed: EID CV-2025-U01 [18:00:00]\n\nAll hashes anchored to institutional blockchain.\nZero-knowledge identity gate applied.`
+              const auditData = `CampusVote Audit Report\n========================\nElection: Student Council 2025\nTotal Votes: 18,402\nIntegrity Score: 100/100\nAnomalies Detected: 0\n\nGenesis Block: 0x4f...882a [09:00:01]\n10k Milestone: 0xf1...99bc [12:45:12]\nPolls Closed: EID CV-2025-U01 [18:00:00]\n\nDemo data \u2014 no live election is affected by this report.`
               const blob = new Blob([auditData], { type: 'text/plain' })
               const url = URL.createObjectURL(blob)
               const a = document.createElement('a')
@@ -392,8 +392,8 @@ export default function DemoPage() {
                 <span style={{ flex: 1, textAlign: 'right', opacity: 0.5, fontSize: '0.75rem' }}>EID: CV-2025-U01</span>
              </article>
           </div>
-          <div style={{ marginTop: '24px', padding: '16px', background: 'rgba(26, 92, 58, 0.05)', borderRadius: '12px', borderLeft: '4px solid var(--cv-brand-700)', fontSize: '0.85rem' }}>
-             <strong>Platform Auditor Note:</strong> All hashes listed are anchored to the institutional blockchain. Individual votes are detached from student IDs using a zero-knowledge identity gate.
+          <div style={{ marginTop: '24px', padding: '16px', background: 'rgba(30, 58, 138, 0.05)', borderRadius: '12px', borderLeft: '4px solid var(--cv-brand-700)', fontSize: '0.85rem' }}>
+             <strong>Simulated data:</strong> These entries are sample records generated for the demo. In a live election the same panel streams real events from the append-only audit log.
           </div>
         </div>
       </div>
@@ -452,7 +452,7 @@ export default function DemoPage() {
       <footer style={{ textAlign: 'center', padding: '40px 0' }}>
          <div style={{ marginBottom: '32px' }}>
             <h2>Ready to see how it works for your campus?</h2>
-            <p style={{ color: 'var(--cv-ink-soft)' }}>Join 12+ leading universities using CampusVote for secure student governance.</p>
+            <p style={{ color: 'var(--cv-ink-soft)' }}>Walk through the full election lifecycle with a realistic sample dataset.</p>
          </div>
          <div className="demo-cta-actions">
             <button className="button button--primary" style={{ padding: '16px 32px', fontSize: '1.1rem' }} onClick={() => navigate('/login')}>

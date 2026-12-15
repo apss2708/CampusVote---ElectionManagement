@@ -5,6 +5,7 @@
 
 const Candidate = require('../models/candidate.model.js');
 const Election = require('../models/election.model.js');
+const VotingRecord = require('../models/votingRecord.model.js');
 const { validationResult } = require('express-validator');
 const logger = require('../utils/logger');
 
@@ -117,16 +118,37 @@ exports.getCandidates = async (req, res) => {
         const election = await Election.findByPk(electionId);
 
         if (election && ['CLOSED', 'COMPLETED', 'CERTIFIED'].includes(election.status)) {
-            // Fetch results from blockchain
+            // Ledger when reachable, otherwise count the recorded ballots.
+            // This call was unguarded (an unavailable network threw out of
+            // the handler) and read `result.count` while every source
+            // reports `voteCount`, so even a successful fetch yielded 0.
             const fabricService = require('../services/fabricService');
-            const results = await fabricService.getResults(electionId);
+            let results = [];
+            try {
+                results = await fabricService.getResults(electionId);
+            } catch (ledgerErr) {
+                logger.warn('Candidate vote counts tallied from database (ledger unavailable)', {
+                    electionId,
+                    error: ledgerErr.message,
+                });
+                const rows = await VotingRecord.findAll({
+                    attributes: [
+                        'candidate_id',
+                        [require('sequelize').fn('COUNT', require('sequelize').col('candidate_id')), 'vote_count'],
+                    ],
+                    where: { election_id: electionId },
+                    group: ['candidate_id'],
+                    raw: true,
+                });
+                results = rows.map((r) => ({ candidateId: r.candidate_id, voteCount: Number(r.vote_count) || 0 }));
+            }
 
             // Merge vote counts with candidate data
             const candidatesWithVotes = candidates.map(candidate => {
                 const result = results.find(r => r.candidateId === candidate.candidate_id);
                 return {
                     ...candidate.toJSON(),
-                    voteCount: result ? result.count : 0
+                    voteCount: result ? Number(result.voteCount ?? result.count ?? 0) : 0
                 };
             });
 

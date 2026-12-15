@@ -74,8 +74,11 @@ router.post('/fingerprint/capture', authenticate, async (req, res) => {
         try {
             await AuditLog.create({
                 event_type: 'FINGERPRINT_CAPTURED',
+                action: 'CAPTURE_FINGERPRINT',
                 user_id: voter.voter_id,
-                metadata: {
+                terminal_id: terminalId || null,
+                status: 'success',
+                details: {
                     terminal_id: terminalId,
                     hash_prefix: fingerprintHash.slice(0, 12),
                     captured_via: fingerprintTemplate ? 'template-input' : 'portal-auto-capture',
@@ -175,6 +178,12 @@ router.get('/', authenticate, authorize('admin'), async (req, res) => {
  */
 router.get('/:voterId', authenticate, async (req, res) => {
     try {
+        // :voterId is a UUID column; a non-UUID path segment made Postgres
+        // throw a cast error and this handler answered 500 instead of 404.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.voterId || ''))) {
+            return res.status(404).json({ success: false, error: 'Voter not found' });
+        }
+
         const { voterId } = req.params;
 
         // Check authorization (admin or self)
@@ -224,6 +233,9 @@ router.get('/:voterId', authenticate, async (req, res) => {
 router.put('/:voterId', authenticate, authorize('admin'), async (req, res) => {
     try {
         const { voterId } = req.params;
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(voterId || ''))) {
+            return res.status(404).json({ success: false, error: 'Voter not found' });
+        }
         const {
             email,
             phoneNumber,
@@ -250,12 +262,13 @@ router.put('/:voterId', authenticate, authorize('admin'), async (req, res) => {
 
         // Log the update
         await AuditLog.create({
-            eventType: 'VOTER_UPDATE',
-            userId: req.user.voterId,
-            ipAddress: req.ip,
-            userAgent: req.get('user-agent'),
-            success: true,
-            metadata: {
+            event_type: 'VOTER_UPDATE',
+            action: 'UPDATE_VOTER',
+            user_id: req.user.voterId,
+            ip_address: req.ip,
+            user_agent: req.get('user-agent'),
+            status: 'success',
+            details: {
                 voterId,
                 updatedFields: Object.keys(req.body),
             },
@@ -284,6 +297,9 @@ router.put('/:voterId', authenticate, authorize('admin'), async (req, res) => {
 router.get('/:voterId/voting-history', authenticate, async (req, res) => {
     try {
         const { voterId } = req.params;
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(voterId || ''))) {
+            return res.status(404).json({ success: false, error: 'Voter not found' });
+        }
 
         // Check authorization
         if (req.user.role !== 'admin' && req.user.voterId !== voterId) {

@@ -170,21 +170,27 @@ router.post('/', authenticate, async (req, res) => {
     try {
         const {
             eventType,
+            action,
             userId,
             ipAddress,
             userAgent,
             success,
             metadata,
+            details,
             errorMessage,
         } = req.body;
 
+        // `action` is required by the schema; `status` replaces the legacy
+        // boolean `success`. Both legacy and current key names are accepted
+        // so older clients keep working.
         const auditLog = await AuditLog.create({
             event_type: eventType,
+            action: action || 'AUDIT_LOG_RECORDED',
             user_id: userId,
             ip_address: ipAddress || req.ip,
             user_agent: userAgent || req.get('user-agent'),
-            success,
-            metadata,
+            status: success === false ? 'failure' : 'success',
+            details: details !== undefined ? details : metadata,
             error_message: errorMessage,
         });
 
@@ -234,11 +240,12 @@ router.post('/alerts', async (req, res) => {
         // Persist as audit log (Mongoose)
         const auditLog = await AuditLog.create({
             event_type: alertType || 'FRAUD_DETECTED',
+            action: 'FRAUD_ALERT',
             user_id: voterId || 'ml-service',
             ip_address: req.ip,
             user_agent: 'ml-kafka-consumer',
-            success: false,
-            metadata: {
+            status: 'failure',
+            details: {
                 voteId,
                 terminalId,
                 district,

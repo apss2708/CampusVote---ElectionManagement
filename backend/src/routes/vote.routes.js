@@ -191,7 +191,9 @@ router.get('/status/:voterId/:electionId', async (req, res) => {
 router.get('/results/:electionId', resultsLimiter, async (req, res) => {
     try {
         const { electionId } = req.params;
-        const cacheKey = `results:election:${electionId}`;
+        // Distinct from the /api/v1/results/:id key: the two endpoints return
+        // different payload shapes, so sharing a key served one the other's body.
+        const cacheKey = `results:votes:${electionId}`;
 
         try {
             const cached = await redisClient.get(cacheKey);
@@ -202,8 +204,28 @@ router.get('/results/:electionId', resultsLimiter, async (req, res) => {
             logger.warn('Vote results cache read failed', { error: cacheErr.message });
         }
 
-        // Get results from blockchain (source of truth)
-        const results = await fabricService.getResults(electionId);
+        // Ledger when reachable, otherwise tally the ballots actually
+        // recorded. This call was previously unguarded, so an unavailable
+        // Fabric network turned a public results request into a 500.
+        let results = [];
+        try {
+            results = await fabricService.getResults(electionId);
+        } catch (ledgerErr) {
+            logger.warn('Vote results ledger unavailable, tallying from database', {
+                electionId,
+                error: ledgerErr.message,
+            });
+            const rows = await VotingRecord.findAll({
+                attributes: [
+                    'candidate_id',
+                    [require('sequelize').fn('COUNT', require('sequelize').col('candidate_id')), 'vote_count'],
+                ],
+                where: { election_id: electionId },
+                group: ['candidate_id'],
+                raw: true,
+            });
+            results = rows.map((r) => ({ candidateId: r.candidate_id, voteCount: Number(r.vote_count) || 0 }));
+        }
 
         // Get election details from database
         const election = await Election.findByPk(electionId);

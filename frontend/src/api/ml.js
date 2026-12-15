@@ -1,24 +1,13 @@
 import { api } from './client.js';
 
 /**
- * Analyze a single vote for fraud via the backend ML proxy.
- * @param {object} vote  - vote object with voterId, candidateId, terminalId etc.
- * @param {Array}  history - recent votes for context
- */
-export function analyzeVote(vote, history = []) {
-  return api.post('/api/ml/analyze', { vote, history });
-}
-
-/**
- * Batch-analyze multiple votes.
- */
-export function batchAnalyze(votes, history = []) {
-  return api.post('/api/ml/batch-analyze', { votes, history });
-}
-
-/**
- * Get ML service health status.
+ * ML fraud-analysis endpoints lived on a separate Python proxy that is not
+ * part of this deployment (no backend route exists under /api/ml), so the
+ * client no longer issues requests that would 404. Surfaces render the
+ * fraud engine as "offline" instead.
  */
 export function getMlHealth() {
-  return api.get('/api/ml/health');
+  return Promise.resolve({ status: 'offline', reason: 'ML proxy not deployed' });
 }
+
+export default { getMlHealth };

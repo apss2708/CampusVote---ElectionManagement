@@ -1,5 +1,5 @@
 const express = require('express');
-const { Election, Candidate  } = require('../models/index.js');
+const { Election, Candidate, VotingRecord, Student } = require('../models/index.js');
 const fabricService = require('../services/fabricService.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const { resultsLimiter } = require('../middleware/rateLimit.middleware.js');
@@ -8,6 +8,33 @@ const logger = require('../utils/logger.js');
 const runoffService = require('../services/runoffService.js');
 
 const router = express.Router();
+
+/**
+ * Count ballots per candidate straight from voting_records.
+ *
+ * Fabric is the configured source of truth when a network is reachable, but
+ * when it is unavailable the previous code left `results` as an empty array,
+ * so every candidate reported 0 votes even with ballots recorded in the
+ * database. This is the real fallback the comments claimed to have.
+ *
+ * @returns {Promise<Array<{candidateId: string, voteCount: number}>>}
+ */
+const tallyFromDatabase = async (electionId) => {
+    const rows = await VotingRecord.findAll({
+        attributes: [
+            'candidate_id',
+            [require('sequelize').fn('COUNT', require('sequelize').col('candidate_id')), 'vote_count'],
+        ],
+        where: { election_id: electionId },
+        group: ['candidate_id'],
+        raw: true,
+    });
+
+    return rows.map((row) => ({
+        candidateId: row.candidate_id,
+        voteCount: Number(row.vote_count) || 0,
+    }));
+};
 
 /**
  * GET /api/v1/results/:electionId/preview
@@ -27,7 +54,8 @@ router.get('/:electionId/preview', authenticate, authorize('admin', 'observer'),
         try {
             results = await fabricService.getResults(electionId);
         } catch (error) {
-            logger.warn('Preview results fallback to DB-only due to Fabric error', { electionId, error: error.message });
+            logger.warn('Preview results tallying from database (ledger unavailable)', { electionId, error: error.message });
+            results = await tallyFromDatabase(electionId);
         }
 
         const candidatesWithVotes = election.candidates.map((candidate) => {
@@ -98,14 +126,20 @@ router.get('/:electionId', resultsLimiter, async (req, res) => {
             });
         }
 
-        // Fetch results from blockchain
+        // Fetch results from the ledger when reachable, otherwise count the
+        // ballots actually recorded in voting_records. Leaving this as an
+        // empty array on failure reported 0 votes for every candidate.
         let results = [];
+        let source = 'ledger';
         try {
             results = await fabricService.getResults(electionId);
         } catch (blockchainError) {
-            console.error('Blockchain results error:', blockchainError.message);
-            // Fallback to database if blockchain unavailable
-            // Results are calculated from vote records
+            logger.warn('Ledger results unavailable, tallying from database', {
+                electionId,
+                error: blockchainError.message,
+            });
+            results = await tallyFromDatabase(electionId);
+            source = 'database';
         }
 
         // Merge vote counts with candidate data
@@ -130,8 +164,24 @@ router.get('/:electionId', resultsLimiter, async (req, res) => {
             winner = candidatesWithVotes[0];
         }
 
+        // Electorate = the seeded student roll; ballots cast = voting_records.
+        // Both were previously hardcoded to null, so the public page could
+        // never show a turnout figure even when the numbers existed.
+        const totalVotesCast = candidatesWithVotes.reduce((sum, c) => sum + (c.voteCount || 0), 0);
+        let totalVoters = null;
+        try {
+            totalVoters = await Student.count();
+        } catch (countErr) {
+            logger.warn('Electorate count unavailable', { error: countErr.message });
+        }
+        const turnoutPercentage =
+            totalVoters && totalVoters > 0
+                ? Number(((totalVotesCast / totalVoters) * 100).toFixed(1))
+                : null;
+
         const payload = {
             success: true,
+            source,
             election: {
                 election_id: election.election_id,
                 election_name: election.name,
@@ -143,9 +193,9 @@ router.get('/:electionId', resultsLimiter, async (req, res) => {
             },
             results: candidatesWithVotes,
             summary: {
-                totalVoters: null,
-                totalVotesCast: candidatesWithVotes.reduce((sum, c) => sum + (c.voteCount || 0), 0),
-                turnoutPercentage: null,
+                totalVoters,
+                totalVotesCast,
+                turnoutPercentage,
                 winner: winner ? {
                     name: winner.full_name,
                     party: winner.party_name,

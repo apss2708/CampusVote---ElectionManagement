@@ -22,6 +22,7 @@ const verificationRoutes = require('./routes/verification.routes.js');
 const ballotRoutes = require('./routes/ballot.routes.js');
 const custodyRoutes = require('./routes/custody.routes.js');
 const eligibilityRoutes = require('./routes/eligibility.routes.js');
+const supervisorRoutes = require('./routes/supervisor.routes.js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -34,7 +35,10 @@ app.use(helmet.crossOriginResourcePolicy({ policy: 'same-site' }));
 app.use(helmet.referrerPolicy({ policy: 'strict-origin-when-cross-origin' }));
 
 // Enforce HTTPS in production
-app.enable('trust proxy');
+// Trust exactly one proxy hop (the platform router). `true` would trust any
+// client-supplied X-Forwarded-For, letting a caller rotate the header to
+// evade per-IP rate limits and to spoof req.ip in the audit log.
+app.set('trust proxy', 1);
 app.use((req, res, next) => {
     if (process.env.NODE_ENV === 'production' && !req.secure && req.get('x-forwarded-proto') !== 'https') {
         return res.redirect(`https://${req.get('host')}${req.originalUrl}`);
@@ -109,6 +113,7 @@ app.use('/api/v1/verification', verificationRoutes);
 app.use('/api/v1/ballots', ballotRoutes);
 app.use('/api/v1/custody', custodyRoutes);
 app.use('/api/v1/eligibility', eligibilityRoutes);
+app.use('/api/v1/supervisor', supervisorRoutes);
 
 // Mock blockchain route for Verification Portal demo
 const blockchainMockRoutes = require('./routes/blockchain.mock.routes.js');

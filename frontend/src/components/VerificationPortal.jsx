@@ -1,9 +1,15 @@
 import { useState } from 'react'
 import { verifyReceipt } from '../api/votes.js'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 
-
-
+/**
+ * Public receipt verification.
+ *
+ * The backend resolves a receipt against the recorded voting table
+ * (GET /api/v1/votes/verify/:receiptId) and returns only non-identifying
+ * fields — never the ballot choice. Nothing here is simulated: if the
+ * record is absent or the service is down, the page says so.
+ */
 export default function VerificationPortal() {
   const [receiptId, setReceiptId] = useState('')
   const [result, setResult] = useState(null)
@@ -12,102 +18,141 @@ export default function VerificationPortal() {
 
   async function handleVerify(event) {
     event.preventDefault()
-    if (!receiptId.trim()) return
+    const id = receiptId.trim()
+    if (!id) return
 
     setLoading(true)
     setError(null)
     setResult(null)
 
     try {
-      const response = await verifyReceipt(receiptId.trim())
-      setResult(response.result || response)
+      const response = await verifyReceipt(id)
+      const payload = response.result || response
+      if (payload?.verified) {
+        setResult(payload)
+      } else {
+        setError(
+          payload?.error ||
+            `No recorded ballot matches receipt ${id}. Check the characters against your slip, or ask your election officer to look it up with you.`
+        )
+      }
     } catch (err) {
-      console.error('Verification failed:', err)
-      setResult(null)
-      setError(`Record not found: The receipt ID "${receiptId}" could not be located on the blockchain. Please verify the ID or contact your election officer if you believe this is an error.`)
+      setError(
+        err.status === 404
+          ? `No recorded ballot matches receipt ${id}. Check the characters against your slip, or ask your election officer to look it up with you.`
+          : 'The verification service could not be reached. Please try again in a moment.'
+      )
     } finally {
       setLoading(false)
     }
   }
 
+  const vote = result?.vote
+
   return (
     <section className="portal-page portal-page--narrow">
       <div className="section-heading">
         <p className="section-kicker">Public verification</p>
-        <h1>Confirm a ballot receipt against the recorded chain entry.</h1>
+        <h1>Confirm your receipt against the recorded ballot.</h1>
         <p>
-          Students can verify that their vote was recorded without exposing the ballot contents. 
-          <strong>Votes are written to an immutable blockchain ledger at the time of submission and cannot be retroactively modified.</strong>
+          Every cast ballot is stored with a receipt hash. Entering it proves that
+          your vote was recorded — the response never includes your choice, so you
+          can check without anyone learning how you voted.
         </p>
       </div>
 
       <form className="surface-card form-card" onSubmit={handleVerify}>
         <div style={{ marginBottom: '24px' }}>
-          <label className="field-label" htmlFor="receipt-id">Receipt ID</label>
+          <label className="field-label" htmlFor="receipt-id">Receipt hash</label>
           <input
             id="receipt-id"
             className="field-input"
             value={receiptId}
             onChange={(event) => {
-              const val = event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
-              setReceiptId(val);
+              const val = event.target.value
+                .toUpperCase()
+                .replace(/[^A-F0-9]/g, '')
+                .slice(0, 64)
+              setReceiptId(val)
             }}
-            placeholder="e.g. VOTE-XXXX-XXXX"
-            style={{ fontFamily: 'monospace', fontSize: '1.1rem', letterSpacing: '0.05em' }}
+            placeholder="64-character hex string"
+            spellCheck={false}
+            autoComplete="off"
+            style={{ fontFamily: 'var(--cv-font-mono, monospace)', fontSize: '1rem', letterSpacing: '0.04em' }}
           />
           <p style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--cv-ink-muted)', lineHeight: 1.5 }}>
-            Your Receipt ID is printed on your physical slip or displayed on the terminal after voting. 
-            <strong> It is a 12-character alphanumeric code.</strong>
+            The receipt is shown on the confirmation screen after you vote. It is a
+            64-character hexadecimal string (0–9, A–F).
+            <strong> It reveals nothing about your choice.</strong>
           </p>
         </div>
-        
-        <button 
-          type="submit" 
-          className="button button--primary" 
-          disabled={loading || receiptId.length < 8}
+
+        <button
+          type="submit"
+          className="button button--primary"
+          disabled={loading || receiptId.length < 64}
           style={{ width: '100%', padding: '16px' }}
         >
-          {loading ? 'Querying Blockchain...' : 'Verify Receipt Integrity'}
+          {loading ? 'Checking the record…' : 'Verify receipt'}
         </button>
+        {receiptId.length > 0 && receiptId.length < 64 && (
+          <p style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--cv-ink-muted)' }}>
+            {64 - receiptId.length} more character{64 - receiptId.length === 1 ? '' : 's'} needed
+            (a full receipt is 64 characters).
+          </p>
+        )}
       </form>
 
       {error ? (
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           className="surface-note surface-note--warning"
+          role="status"
           style={{ padding: '20px', borderRadius: '16px' }}
         >
-          <strong style={{ display: 'block', marginBottom: '8px' }}>Verification Error</strong>
+          <strong style={{ display: 'block', marginBottom: '8px' }}>Not found</strong>
           {error}
         </motion.div>
       ) : null}
 
-      {result ? (
+      {result && vote ? (
         <div className="surface-card">
           <div className="result-banner">
-            <strong>{result.verified ? 'Receipt verified' : 'Verification failed'}</strong>
-            <span>{result.verified ? 'Recorded vote found in the ledger.' : 'The supplied receipt could not be confirmed.'}</span>
+            <strong>Ballot recorded</strong>
+            <span>This receipt matches a vote in the record.</span>
           </div>
 
-          {result.vote ? (
-            <div className="detail-list">
-              <div><span>Vote ID</span><strong>{result.vote.voteId}</strong></div>
-              <div><span>Timestamp</span><strong>{new Date(result.vote.timestamp).toLocaleString()}</strong></div>
-              <div><span>Terminal</span><strong>{result.vote.terminalId || 'NA'}</strong></div>
-              <div><span>District</span><strong>{result.vote.districtId || 'NA'}</strong></div>
-              <div><span>Blockchain TX</span><strong>{result.vote.blockchainTxId || 'Pending'}</strong></div>
-              <div><span>Chain</span><strong>{result.vote.chainId || 'Monad Testnet (10143)'}</strong></div>
-              <div><span>Consensus</span><strong>{result.vote.consensus || 'PoS (BFT)'}</strong></div>
-              <div><span>Block number</span><strong>{result.vote.blockNumber ?? 'Pending'}</strong></div>
-              <div><span>Integrity</span><strong>{result.vote.integrityVerified ? 'Confirmed' : 'Database only'}</strong></div>
+          <div className="detail-list">
+            <div>
+              <span>Record ID</span>
+              <strong>{vote.voteId}</strong>
             </div>
-          ) : null}
-          <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--cv-line-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)' }}>If this record does not match your printed receipt:</span>
-            <button type="button" className="button button--ghost" onClick={() => alert('Grievance reporting flow triggered. Support ticket created.')}>
-              Report a discrepancy
-            </button>
+            <div>
+              <span>Recorded at</span>
+              <strong>{vote.timestamp ? new Date(vote.timestamp).toLocaleString() : '—'}</strong>
+            </div>
+            <div>
+              <span>Voting terminal</span>
+              <strong>{vote.terminalId || '—'}</strong>
+            </div>
+            <div>
+              <span>Election</span>
+              <strong>{vote.electionId || '—'}</strong>
+            </div>
+          </div>
+
+          <div className="surface-note surface-note--info" style={{ marginTop: '20px' }}>
+            Your ballot choice is not returned by this check — that is deliberate.
+            Only the election office can see totals, and totals never point back to a
+            voter.
+          </div>
+
+          <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--cv-line-soft)' }}>
+            <span style={{ fontSize: '0.85rem', color: 'var(--cv-ink-muted)' }}>
+              If this does not match the slip you kept, share the receipt with your
+              election officer so you can review the record together.
+            </span>
           </div>
         </div>
       ) : null}

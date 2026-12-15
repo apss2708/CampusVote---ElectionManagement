@@ -98,6 +98,14 @@ button:disabled {
   color: var(--cv-text);
 }
 
+/* The global reset sets svg { display:block }, which would drop a leading
+   icon in a note onto its own line — keep it inline with the text. */
+.surface-note > svg {
+  display: inline-block;
+  vertical-align: -0.18em;
+  margin-right: 6px;
+}
+
 .surface-note ul {
   margin: var(--cv-space-2) 0 0;
   padding-left: 20px;

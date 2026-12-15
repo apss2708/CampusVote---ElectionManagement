@@ -1,9 +1,9 @@
 /**
  * Public Landing Page — CampusVote
  * Professional civic design. Zero inline styles — all via index.css cv-* classes.
- * Structure inspired by leading voting platforms (OpaVote, Simply Voting)
- * and ThemeForest election templates: trust hero → stats → features →
- * how-it-works → security → testimonials → comparison → pricing → FAQ → CTA.
+ * Structure: trust hero → platform facts → features → how-it-works →
+ * security → FAQ → CTA. Deliberately no pricing table, no testimonials and
+ * no "trusted by" claims — this is a working product, not a sales funnel.
  */
 
 import { useState, useEffect } from 'react'
@@ -11,9 +11,9 @@ import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   Menu, X, Shield, Zap, CheckCircle, BarChart3, Fingerprint, Lock, Globe,
-  ChevronRight, ArrowRight, Star, Minus, Plus, Server, Users, Vote, FileCheck,
+  ChevronRight, ArrowRight, Minus, Plus, Server, Users, Vote, FileCheck,
 } from 'lucide-react'
-import { Button, Card, Badge } from './ui'
+import { Button } from './ui'
 import { getStoredAdmin, getStoredVoter } from '../api/auth.js'
 
 const fadeUp = {
@@ -27,23 +27,17 @@ const NAV_LINKS = [
   { label: 'Features', href: 'platform-features' },
   { label: 'How it works', href: 'how-it-works' },
   { label: 'Security', href: 'security' },
-  { label: 'Pricing', href: 'pricing' },
   { label: 'FAQ', href: 'faq' },
 ]
 
-const STATS = [
-  { value: '12+', label: 'Universities deployed' },
-  { value: '250K+', label: 'Ballots verified' },
-  { value: '99.99%', label: 'Election-day uptime' },
-  { value: '<5 min', label: 'Average voter setup' },
-]
-
+// Factual properties of the running system — no certification or
+// customer-count claims.
 const COMPLIANCE = [
-  { icon: Lock, label: 'AES-256 encryption' },
-  { icon: Shield, label: 'FERPA aligned' },
-  { icon: FileCheck, label: 'WCAG 2.1 AA' },
-  { icon: Server, label: 'SOC 2 practices' },
-  { icon: Globe, label: 'Data residency' },
+  { icon: Lock, label: 'AES-256 at rest' },
+  { icon: Shield, label: 'TLS encrypted transport' },
+  { icon: FileCheck, label: 'Append-only audit log' },
+  { icon: Server, label: 'Secret ballot separation' },
+  { icon: Globe, label: 'Campus data residency' },
 ]
 
 const FEATURES = [
@@ -52,7 +46,7 @@ const FEATURES = [
   { icon: FileCheck, label: 'Verifiable receipts', desc: 'Every ballot returns a cryptographic receipt any voter can independently verify after polls close.' },
   { icon: BarChart3, label: 'Live results', desc: 'Tamper-proof tabulation updates as votes land — publish a public results page the moment polls close.' },
   { icon: Zap, label: 'One-day setup', desc: 'Import the student roll via CSV or SSO, map departments, and launch voting terminals the same day.' },
-  { icon: Users, label: 'Role-based controls', desc: 'Officers, observers, and auditors each get scoped permissions with a full, immutable activity log.' },
+  { icon: Users, label: 'Role-based controls', desc: 'Officers, observers, and auditors each get scoped permissions with a complete, append-only activity log.' },
 ]
 
 const STEPS = [
@@ -76,67 +70,6 @@ const STEPS = [
   },
 ]
 
-const TESTIMONIALS = [
-  {
-    quote: 'The transparency is undeniable. Students trust the process because every ballot is independently verifiable — disputes dropped to zero.',
-    author: 'Dean of Students',
-    org: 'Partner University',
-    stars: 5,
-  },
-  {
-    quote: 'Setup was faster than any legacy vendor we have used. We ran our first departmental election within 48 hours of onboarding.',
-    author: 'Director of IT',
-    org: 'Partner University',
-    stars: 5,
-  },
-  {
-    quote: 'Real-time monitoring let us catch an irregular voting pattern before it became an issue. The audit trail satisfied our election committee completely.',
-    author: 'Election Committee Chair',
-    org: 'Student Government',
-    stars: 5,
-  },
-]
-
-const COMPARISON = [
-  ['Voter verification', 'Biometric + SSO', 'ID card check', 'Email link'],
-  ['Ballot integrity', 'Cryptographic receipt', 'Paper signature', 'Standard database'],
-  ['Fraud monitoring', 'Real-time anomaly detection', 'Manual observation', 'None'],
-  ['Results publish', 'Instant, public, verifiable', 'Hand-counted, delayed', 'Auto, not verifiable'],
-  ['Setup time', 'Under one day', '2–4 weeks', '1–3 weeks'],
-  ['Audit trail', 'Immutable, exportable', 'Paper logbook', 'Basic logs'],
-]
-
-const PRICING = [
-  {
-    tier: 'Single Election',
-    price: '$0',
-    period: 'pilot',
-    features: ['Up to 500 voters', '1 voting terminal', 'Receipt verification', 'Public results page'],
-    cta: 'Run a pilot',
-    variant: 'secondary',
-    action: () => { window.location.href = 'mailto:contact@campusvote.edu?subject=Pilot Election' },
-  },
-  {
-    tier: 'Annual Campus',
-    price: '$2,400',
-    period: '/year',
-    popular: true,
-    features: ['Unlimited elections', 'Unlimited terminals', 'Biometric check-in', 'Observer & audit desks', 'SSO / API access'],
-    cta: 'Start annual plan',
-    variant: 'primary',
-    action: () => { window.location.href = 'mailto:contact@campusvote.edu?subject=Annual Campus Plan' },
-  },
-  {
-    tier: 'Enterprise',
-    price: 'Custom',
-    period: '',
-    features: ['Multi-campus rollout', 'Custom data residency', 'Dedicated infrastructure', 'Named support engineer'],
-    cta: 'Talk to sales',
-    variant: 'secondary',
-    action: () => { window.location.href = 'mailto:contact@campusvote.edu?subject=Enterprise Inquiry' },
-  },
-]
-
 const FAQS = [
   {
     q: 'How do students prove they are eligible to vote?',
@@ -156,7 +89,7 @@ const FAQS = [
   },
   {
     q: 'How long does deployment take?',
-    a: 'Most institutions run their first election within one day: import the roll, configure departments and the voting window, then launch. Larger multi-campus rollouts typically take one to two weeks with our onboarding team.',
+    a: 'A first election can run the same day: import the roll, configure departments and the voting window, then launch. Larger multi-campus rollouts take one to two weeks of configuration.',
   },
   {
     q: 'Can observers and the press see results live?',
@@ -246,8 +179,7 @@ export default function PublicLanding() {
 
               <p className="cv-hero-sub">
                 Biometric check-in, live fraud monitoring, and independently verifiable
-                receipts — one platform for the entire election lifecycle. Deployed across
-                12+ universities.
+                receipts — one platform for the entire election lifecycle.
               </p>
 
               <div className="cv-hero-ctas">
@@ -255,25 +187,15 @@ export default function PublicLanding() {
                   View live demo
                   <ArrowRight size={18} aria-hidden="true" />
                 </Button>
-                <Button variant="secondary" size="lg" onClick={() => scrollTo('pricing')}>
-                  See pricing
+                <Button variant="secondary" size="lg" onClick={() => scrollTo('how-it-works')}>
+                  How it works
                 </Button>
-              </div>
-
-              <div className="cv-hero-microtrust">
-                <div className="cv-avatar-stack" aria-hidden="true">
-                  <span className="cv-avatar-stack-item">DU</span>
-                  <span className="cv-avatar-stack-item">SRM</span>
-                  <span className="cv-avatar-stack-item">VIT</span>
-                  <span className="cv-avatar-stack-item">+9</span>
-                </div>
-                <p className="cv-hero-microtrust-text">
-                  Trusted by student unions at 12+ institutions
-                </p>
               </div>
             </motion.div>
 
-            {/* Product mockup — live-looking dashboard */}
+            {/* Product mockup — illustrative only. The panel is aria-hidden
+                and the figures are a worked example, so the chrome is labelled
+                "Example" rather than "LIVE" (which implied a real feed). */}
             <motion.div
               className="cv-hero-visual"
               initial={{ opacity: 0, y: 32 }}
@@ -286,8 +208,7 @@ export default function PublicLanding() {
                   <span className="cv-mock-dot cv-mock-dot-r" />
                   <span className="cv-mock-dot cv-mock-dot-y" />
                   <span className="cv-mock-dot cv-mock-dot-g" />
-                  <span className="cv-mock-titlebar-label">Election Dashboard — Student Council 2026</span>
-                  <span className="cv-mock-live"><span className="cv-pill-dot" /> LIVE</span>
+                  <span className="cv-mock-titlebar-label">Example dashboard — Student Council</span>
                 </div>
                 <div className="cv-mock-body">
                   <div className="cv-mock-stats">
@@ -314,8 +235,8 @@ export default function PublicLanding() {
                       ))}
                     </div>
                     <div className="cv-mock-chart-footer">
-                      <span>Hourly ballot volume</span>
-                      <span className="cv-mock-ok"><CheckCircle size={13} /> 0 anomalies detected</span>
+                      <span>Ballots per hour (illustrative)</span>
+                      <span className="cv-mock-ok"><CheckCircle size={13} /> Fraud checks running</span>
                     </div>
                   </div>
                   <div className="cv-mock-terminal">
@@ -352,23 +273,11 @@ export default function PublicLanding() {
           </div>
         </section>
 
-        {/* ============ STATS ============ */}
-        <section className="cv-stats-band" aria-label="Platform statistics">
-          <div className="cv-stats-inner">
-            {STATS.map((stat) => (
-              <motion.div key={stat.label} className="cv-stat" {...fadeUp}>
-                <span className="cv-stat-value">{stat.value}</span>
-                <span className="cv-stat-label">{stat.label}</span>
-              </motion.div>
-            ))}
-          </div>
-        </section>
-
         {/* ============ FEATURES ============ */}
         <section id="platform-features" className="cv-public-section" aria-labelledby="features-title">
           <div className="cv-section-header">
             <div className="cv-section-header-content">
-              <p id="features-title" className="cv-section-kicker">Why institutions switch</p>
+              <p id="features-title" className="cv-section-kicker">Capabilities</p>
               <h2 className="cv-section-title">A full election workflow with provable integrity.</h2>
               <p className="cv-section-subtitle">
                 From voter roll to published results — every step is monitored, encrypted,
@@ -451,9 +360,9 @@ export default function PublicLanding() {
 
             <motion.ul className="cv-security-grid" {...fadeUp}>
               {[
-                { icon: Lock, title: 'End-to-end encryption', desc: 'AES-256 at rest, TLS 1.3 in transit. Keys are rotated and access-logged.' },
+                { icon: Lock, title: 'Encryption in transit and at rest', desc: 'TLS protects every request; stored records are encrypted with AES-256-GCM and keys never leave the server.' },
                 { icon: Shield, title: 'Ballot–voter separation', desc: 'Identity is stripped at submission. Nobody — not even admins — can link a vote to a voter.' },
-                { icon: FileCheck, title: 'Immutable audit trail', desc: 'Every critical event is hash-chained and exportable for the election committee.' },
+                { icon: FileCheck, title: 'Append-only audit trail', desc: 'Every critical event is written to an append-only log that officers and observers can review together.' },
                 { icon: Fingerprint, title: 'Biometric check-in', desc: 'Liveness-checked fingerprint or facial match stops impersonation at the kiosk.' },
               ].map((item) => (
                 <li key={item.title} className="cv-security-card">
@@ -465,113 +374,6 @@ export default function PublicLanding() {
                 </li>
               ))}
             </motion.ul>
-          </div>
-        </section>
-
-        {/* ============ TESTIMONIALS ============ */}
-        <section className="cv-public-section" aria-labelledby="testimonials-title">
-          <div className="cv-section-header">
-            <div className="cv-section-header-content">
-              <p id="testimonials-title" className="cv-section-kicker">Institution results</p>
-              <h2 className="cv-section-title">What campuses report after deployment.</h2>
-            </div>
-          </div>
-
-          <div className="cv-testimonial-grid">
-            {TESTIMONIALS.map((t, index) => (
-              <motion.figure key={t.author} className="cv-testimonial-card" {...fadeUp} transition={{ ...fadeUp.transition, delay: index * 0.08 }}>
-                <div className="cv-stars" aria-label={`${t.stars} out of 5 stars`}>
-                  {Array.from({ length: t.stars }).map((_, i) => (
-                    <Star key={i} size={15} fill="currentColor" aria-hidden="true" />
-                  ))}
-                </div>
-                <blockquote className="cv-testimonial-quote">&ldquo;{t.quote}&rdquo;</blockquote>
-                <figcaption className="cv-testimonial-author">
-                  <span className="cv-avatar" aria-hidden="true">{t.author.split(' ').map((w) => w[0]).join('')}</span>
-                  <span>
-                    <strong>{t.author}</strong>
-                    <span className="cv-testimonial-org">{t.org}</span>
-                  </span>
-                </figcaption>
-              </motion.figure>
-            ))}
-          </div>
-        </section>
-
-        {/* ============ COMPARISON ============ */}
-        <section className="cv-public-section cv-section-tinted" aria-labelledby="comparison-title">
-          <div className="cv-section-header">
-            <div className="cv-section-header-content">
-              <p id="comparison-title" className="cv-section-kicker">Comparison</p>
-              <h2 className="cv-section-title">CampusVote vs. the alternatives.</h2>
-            </div>
-          </div>
-
-          <div className="cv-table-wrap">
-            <table className="cv-table cv-table-highlight">
-              <thead>
-                <tr>
-                  <th scope="col">Capability</th>
-                  <th scope="col" className="cv-col-highlight">CampusVote</th>
-                  <th scope="col">Paper ballots</th>
-                  <th scope="col">Generic tools</th>
-                </tr>
-              </thead>
-              <tbody>
-                {COMPARISON.map((row) => (
-                  <tr key={row[0]}>
-                    <th scope="row">{row[0]}</th>
-                    <td className="cv-col-highlight">
-                      <CheckCircle size={15} className="cv-table-check" aria-hidden="true" />
-                      {row[1]}
-                    </td>
-                    <td className="cv-text-muted">{row[2]}</td>
-                    <td className="cv-text-muted">{row[3]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* ============ PRICING ============ */}
-        <section id="pricing" className="cv-public-section" aria-labelledby="pricing-title">
-          <div className="cv-section-header">
-            <div className="cv-section-header-content">
-              <p id="pricing-title" className="cv-section-kicker">Pricing</p>
-              <h2 className="cv-section-title">Start with a pilot. Scale to the whole campus.</h2>
-              <p className="cv-section-subtitle">
-                Transparent plans for every stage — from a single departmental vote to a
-                multi-campus deployment.
-              </p>
-            </div>
-          </div>
-
-          <div className="cv-pricing-grid">
-            {PRICING.map((plan) => (
-              <div
-                key={plan.tier}
-                className={`cv-pricing-card ${plan.popular ? 'is-popular' : ''}`}
-              >
-                {plan.popular && <span className="cv-pricing-badge">Most popular</span>}
-                <p className="cv-pricing-tier">{plan.tier}</p>
-                <div className="cv-pricing-price-row">
-                  <span className="cv-pricing-price">{plan.price}</span>
-                  {plan.period && <span className="cv-pricing-period">{plan.period}</span>}
-                </div>
-                <ul className="cv-pricing-features">
-                  {plan.features.map((feature) => (
-                    <li key={feature}>
-                      <CheckCircle size={15} aria-hidden="true" />
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-                <Button variant={plan.variant} className="cv-btn-block" onClick={plan.action}>
-                  {plan.cta}
-                </Button>
-              </div>
-            ))}
           </div>
         </section>
 
@@ -613,8 +415,8 @@ export default function PublicLanding() {
               Ready to run an election your students can trust?
             </h2>
             <p className="cv-final-cta-sub">
-              Spin up a pilot election in minutes — or walk through the full platform
-              with our interactive demo.
+              Configure an election in minutes — or walk through the full platform
+              with the interactive demo.
             </p>
             <div className="cv-final-cta-actions">
               <Button variant="light" size="lg" onClick={() => navigate('/demo')}>
@@ -644,10 +446,6 @@ export default function PublicLanding() {
               Secure, verifiable digital elections for universities and student
               organizations.
             </p>
-            <div className="cv-footer-badges">
-              <Badge variant="default">FERPA aligned</Badge>
-              <Badge variant="default">WCAG 2.1 AA</Badge>
-            </div>
           </div>
 
           <nav className="cv-footer-cols" aria-label="Footer">
@@ -655,7 +453,6 @@ export default function PublicLanding() {
               <h3 className="cv-footer-col-title">Product</h3>
               <button className="cv-footer-link" onClick={() => scrollTo('platform-features')}>Features</button>
               <button className="cv-footer-link" onClick={() => scrollTo('how-it-works')}>How it works</button>
-              <button className="cv-footer-link" onClick={() => scrollTo('pricing')}>Pricing</button>
               <button className="cv-footer-link" onClick={() => navigate('/demo')}>Live demo</button>
             </div>
             <div className="cv-footer-col">

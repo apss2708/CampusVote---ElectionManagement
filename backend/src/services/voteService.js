@@ -42,6 +42,12 @@ class VoteService {
             ranking,
         } = voteData;
 
+        // Declared outside the try so the catch block below can reference it:
+        // it was originally scoped to the try, which made the failure path
+        // throw "voteId is not defined" and hid the real error from the client.
+        let voteId = null;
+        let terminalRef = null;
+
         try {
             const requiresZkp = isTruthy(process.env.ENFORCE_ZKP_VERIFICATION, process.env.NODE_ENV === 'production');
             const enforceReplayProtection = isTruthy(process.env.ENFORCE_VOTE_REPLAY_PROTECTION, true);
@@ -68,6 +74,12 @@ class VoteService {
             if (normalizedRanking.length > 0 && !normalizedRanking.includes(String(candidateId))) {
                 throw new Error('Ranking payload must include selected candidateId');
             }
+
+            // 0. Resolve the terminal. voting_records.terminal_id is a
+            // non-null foreign key to iot_terminals, but the browser ballot
+            // sends a friendly alias ("TERM-WEB-001") with no row behind it,
+            // so every web vote died on a Postgres uuid cast error.
+            terminalRef = await this.resolveTerminalRef(terminalId, districtId);
 
             // 1. Verify election is active
             const election = await Election.findByPk(electionId);
@@ -114,7 +126,6 @@ class VoteService {
                 }
             }
 
-            let voteId = null;
             let verificationHash = null;
             let blockchainTxId = null;
             let saltedBiometricHash = null;
@@ -251,7 +262,7 @@ class VoteService {
                     voter_id: voterId,
                     election_id: electionId,
                     candidate_id: candidateId,
-                    terminal_id: terminalId,
+                    terminal_id: terminalRef,
                     verification_hash: verificationHash,
                     biometric_hash_salted: saltedBiometricHash,
                     request_nonce: effectiveNonce,
@@ -357,17 +368,20 @@ class VoteService {
             try {
                 await AuditLog.create({
                     event_type: 'VOTE_CAST',
+                    action: 'CAST_VOTE',
                     user_id: voterId,
-                    metadata: {
+                    election_id: electionId,
+                    terminal_id: terminalRef,
+                    status: 'success',
+                    details: {
                         vote_id: voteId,
-                        election_id: electionId,
-                        terminal_id: terminalId,
-                        blockchain_tx: blockchainTxId,
                         receipt_id: receipt.receiptId,
                         nonce: effectiveNonce,
-                    }
+                    },
                 });
-            } catch { /* audit non-fatal */ }
+            } catch (auditErr) {
+                logger.warn('Failed to write vote cast audit log', { error: auditErr.message });
+            }
             try {
                 if (!blockchainDeferred) {
                     await VoteSagaStatus.update(
@@ -399,9 +413,13 @@ class VoteService {
             try {
                 await AuditLog.create({
                     event_type: 'VOTE_CAST_FAILED',
+                    action: 'CAST_VOTE',
                     user_id: voterId,
-                    severity: 'HIGH',
-                    metadata: { election_id: electionId, terminal_id: terminalId, error: error.message }
+                    election_id: electionId,
+                    terminal_id: terminalRef || terminalId || null,
+                    status: 'failure',
+                    error_message: error.message,
+                    details: { election_id: electionId, terminal_id: terminalRef || terminalId || null, error: error.message },
                 });
             } catch (auditErr) {
                 logger.warn('Failed to write vote cast failure audit log', { error: auditErr.message });
@@ -440,6 +458,67 @@ class VoteService {
 
             throw error;
         }
+    }
+
+    /**
+     * Map a caller-supplied terminal identifier onto a row in iot_terminals.
+     *
+     * Physical kiosks register themselves and send their UUID. The browser
+     * ballot sends an alias such as "TERM-WEB-001"; rather than rejecting the
+     * vote, the alias is registered once as a web terminal for the district
+     * (stable id derived from alias + district) and that UUID is returned.
+     *
+     * @param {string} terminalId UUID or alias from the request
+     * @param {string} districtId district the ballot belongs to
+     * @returns {Promise<string>} terminal_id UUID
+     */
+    async resolveTerminalRef(terminalId, districtId) {
+        const raw = String(terminalId || '').trim();
+        if (!raw) throw new Error('terminalId is required');
+
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+        if (UUID_RE.test(raw)) {
+            const [rows] = await sequelize.query(
+                'SELECT terminal_id FROM iot_terminals WHERE terminal_id = :id LIMIT 1',
+                { replacements: { id: raw } },
+            );
+            if (rows.length) return rows[0].terminal_id;
+        }
+
+        // 17 chars, matching the mac_address column width.
+        const macAddress = 'CV' + crypto.createHash('sha256')
+            .update(`${raw}|${districtId || ''}`)
+            .digest('hex')
+            .slice(0, 15);
+
+        const now = new Date();
+        const generatedId = crypto.randomUUID();
+
+        await sequelize.query(
+            `INSERT INTO iot_terminals
+                (terminal_id, mac_address, district_id, location, status, firmware_version, last_heartbeat, registered_at, created_at, updated_at)
+             VALUES
+                (:id, :mac, :district, 'Web ballot', 'ACTIVE', 'web', :now, :now, :now, :now)
+             ON CONFLICT (mac_address) DO UPDATE SET
+                last_heartbeat = EXCLUDED.last_heartbeat,
+                updated_at = EXCLUDED.updated_at`,
+            {
+                replacements: {
+                    id: generatedId,
+                    mac: macAddress,
+                    district: districtId || null,
+                    now,
+                },
+            },
+        );
+
+        const [resolved] = await sequelize.query(
+            'SELECT terminal_id FROM iot_terminals WHERE mac_address = :mac LIMIT 1',
+            { replacements: { mac: macAddress } },
+        );
+        if (!resolved.length) throw new Error('Unable to register voting terminal');
+        return resolved[0].terminal_id;
     }
 
     /**

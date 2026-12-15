@@ -28,49 +28,6 @@ export async function aadhaarVerify(aadharNumber) {
 }
 
 /**
- * WebAuthn (Passkey) API Functions
- */
-export async function getPasskeyRegistrationOptions(voterId) {
-  return api.post('/api/v1/auth/passkey/register-options', { voterId });
-}
-
-export async function verifyPasskeyRegistration(voterId, attestationResponse) {
-  return api.post('/api/v1/auth/passkey/verify-registration', { 
-    voterId, 
-    body: attestationResponse 
-  });
-}
-
-export async function getPasskeyLoginOptions(email) {
-  return api.post('/api/v1/auth/passkey/login-options', { email });
-}
-
-export async function verifyPasskeyLogin(email, assertionResponse) {
-  const data = await api.post('/api/v1/auth/passkey/verify-authentication', { 
-    email, 
-    body: assertionResponse 
-  });
-  if (data.token) {
-    setToken(data.token);
-    localStorage.setItem('voter_info', JSON.stringify(data.user));
-    localStorage.setItem('auth_type', 'voter');
-  }
-  return data;
-}
-
-/**
- * Legacy/IoT Biometric Login (kept for compatibility)
- */
-export async function biometricLogin(payload) {
-  const data = await api.post('/api/v1/auth/biometric', payload);
-  if (data.token) {
-    setToken(data.token);
-    localStorage.setItem('voter_info', JSON.stringify(data.voter));
-  }
-  return data;
-}
-
-/**
  * Admin login with username + password.
  */
 export async function adminLogin(credentials) {
@@ -96,6 +53,13 @@ export async function verifyToken() {
 /**
  * Log out — revoke token on server, then clear local storage.
  */
+/**
+ * Change the signed-in user's password (voter or admin).
+ */
+export async function changePassword(currentPassword, newPassword) {
+  return api.post('/api/v1/auth/change-password', { currentPassword, newPassword });
+}
+
 export async function logout() {
   try {
     await api.post('/api/v1/auth/logout');
