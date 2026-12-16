@@ -12,9 +12,6 @@ const STEPS = [
   { key: 'identity', label: 'Verification', description: 'Aadhaar identity verification', icon: Shield },
 ]
 
-// Demo Aadhaar number that always succeeds
-const DEMO_AADHAAR = '000000000000'
-
 export default function SignupPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -228,7 +225,7 @@ export default function SignupPage() {
                 />
                 <div style={{ marginTop: '8px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)' }}>
                   Must match a roll number on your institution's student list.
-                  {' '}<strong>Demo:</strong> STU0001 – STU0100 are preloaded.
+                  {' '}The seeded roll covers <strong>STU0001 – STU0100</strong>.
                 </div>
               </div>
               <div className="field-group">
@@ -330,11 +327,8 @@ export default function SignupPage() {
                 />
               </div>
               <div style={{ marginTop: '16px', padding: '12px 16px', background: 'rgba(30, 58, 138, 0.05)', borderRadius: '10px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)', borderLeft: '3px solid var(--cv-brand-700)' }}>
-                <strong>Demo mode</strong> — No real data is stored or verified. Use{' '}
-                <button type="button" className="utility-link" style={{ fontSize: '0.8rem', fontWeight: 700 }} onClick={() => setForm({...form, aadharNumber: '0000 0000 0000'})}>
-                  0000 0000 0000
-                </button>{' '}
-                to complete registration.
+                Your Aadhaar number is stored on your voter record and used to sign in. It is{' '}
+                <strong>not</strong> checked against UIDAI, and it is never shown to other voters.
               </div>
             </motion.div>
           )}

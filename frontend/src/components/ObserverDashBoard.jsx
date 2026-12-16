@@ -169,9 +169,6 @@ export default function ObserverDashBoard() {
           <div className="detail-inline">
             <span>{summary.activeCount} active</span>
             <span>{summary.turnout} turnout</span>
-            {summary.isDemo && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
-              <span className="detail-inline__demo">DEMO MODE</span>
-            )}
           </div>
         </div>
 
@@ -281,7 +278,7 @@ export default function ObserverDashBoard() {
                   <div>
                     <span>Fraud detection</span>
                     <strong className={mlHealth?.status === 'healthy' ? '' : 'text--muted'}>
-                      {mlHealth?.status === 'healthy' ? `Active · v${mlHealth.version || '1.0.0'}` : 'Simulated Traffic Tracking'}
+                      {mlHealth?.status === 'healthy' ? `Active · v${mlHealth.version || '1.0.0'}` : 'Not configured'}
                     </strong>
                   </div>
                   <div><span>High-risk signals</span><strong>{alerts.length} anomalies detected</strong></div>

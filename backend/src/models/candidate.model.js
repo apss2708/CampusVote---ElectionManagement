@@ -30,7 +30,10 @@ const Candidate = sequelize.define('candidates', {
     },
     district_id: {
         type: DataTypes.UUID,
-        allowNull: false,
+        // Nullable to match the database: campus-wide candidates are not
+        // tied to a constituency. Review code falls back to the election's
+        // existing district when one is known.
+        allowNull: true,
         references: {
             model: 'districts',
             key: 'district_id',

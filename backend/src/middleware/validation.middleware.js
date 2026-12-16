@@ -59,15 +59,48 @@ exports.validateVoteCast = [
 ];
 
 /**
+ * Accept both snake_case and camelCase bodies.
+ * The admin console posts snake_case (election_name, start_date, ...); older
+ * clients post camelCase. Normalise once here so validators and handlers only
+ * ever see one shape.
+ */
+const camelKeys = {
+    election_name: 'electionName',
+    election_type: 'electionType',
+    start_date: 'startDate',
+    end_date: 'endDate',
+    eligibility_rules: 'eligibilityRules',
+    runoff_config: 'runoffConfig',
+};
+
+exports.normalizeElectionBody = (req, _res, next) => {
+    if (req.body && typeof req.body === 'object') {
+        for (const [snake, camel] of Object.entries(camelKeys)) {
+            if (req.body[snake] !== undefined && req.body[camel] === undefined) {
+                req.body[camel] = req.body[snake];
+            }
+        }
+    }
+    next();
+};
+
+/**
  * Election creation validation
  */
 exports.validateElectionCreate = [
+    exports.normalizeElectionBody,
     body('electionName')
         .notEmpty().withMessage('electionName is required')
         .isLength({ min: 3, max: 255 }).withMessage('electionName must be 3-255 characters'),
     body('electionType')
         .notEmpty().withMessage('electionType is required')
-        .isIn(['NATIONAL', 'STATE', 'LOCAL', 'INSTITUTIONAL']).withMessage('Invalid election type'),
+        // Aliases are normalised to one of the four stored types by
+        // ELECTION_TYPE_MAP in the route handler.
+        .isIn([
+            'NATIONAL', 'STATE', 'LOCAL', 'INSTITUTIONAL',
+            'GENERAL', 'CAMPUS', 'DEPARTMENTAL', 'SPECIAL',
+            'BY_ELECTION', 'BYELECTION', 'BY-ELECTION', 'SPECIAL/BY-ELECTION',
+        ]).withMessage('Invalid election type'),
     body('startDate')
         .notEmpty().withMessage('startDate is required')
         .isISO8601().withMessage('startDate must be a valid ISO 8601 date'),
@@ -75,7 +108,8 @@ exports.validateElectionCreate = [
         .notEmpty().withMessage('endDate is required')
         .isISO8601().withMessage('endDate must be a valid ISO 8601 date')
         .custom((value, { req }) => {
-            if (new Date(value) <= new Date(req.body.startDate)) {
+            const start = req.body.startDate || req.body.start_date;
+            if (new Date(value) <= new Date(start)) {
                 throw new Error('endDate must be after startDate');
             }
             return true;
@@ -110,7 +144,7 @@ exports.validateCandidateRegister = [
         .notEmpty().withMessage('partyName is required')
         .isLength({ min: 1, max: 255 }).withMessage('partyName must not exceed 255 characters'),
     body('districtId')
-        .notEmpty().withMessage('districtId is required')
+        .optional({ nullable: true })
         .isUUID().withMessage('districtId must be a valid UUID'),
     body('partySymbol')
         .optional()

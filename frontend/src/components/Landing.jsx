@@ -172,9 +172,10 @@ export default function Landing() {
               observers can review together.
             </p>
             <p>
-              Sign in with your institutional email to reach your ballot. Your
-              choice is stored separately from your profile, so the record that
-              proves you were eligible never reveals how you voted.
+              Sign in with your institutional email to reach your ballot. The
+              system records that you voted so it can refuse a second ballot, and
+              everything shown publicly is aggregate — the results page and the
+              receipt check never expose an individual choice.
             </p>
             <div style={{ marginTop: '32px', display: 'flex', justifyContent: 'flex-end' }}>
               <button

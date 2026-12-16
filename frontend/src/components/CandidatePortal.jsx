@@ -67,6 +67,17 @@ export default function CandidatePortal() {
       }
     }
 
+    // Previously submitted applications (this browser's own submissions)
+    const savedApplications = localStorage.getItem('candidate_applications')
+    if (savedApplications) {
+      try {
+        const parsed = JSON.parse(savedApplications)
+        if (Array.isArray(parsed)) setApplications(parsed)
+      } catch (e) {
+        console.error('Failed to load applications:', e)
+      }
+    }
+
     return () => {
       cancelled = true
     }
@@ -108,22 +119,26 @@ export default function CandidatePortal() {
     setStatus('loading')
 
     try {
-      await submitCandidateApplication({
+      const response = await submitCandidateApplication({
         electionId: selectedElection.election_id,
         districtId: selectedElection.district_id || null,
         ...form,
       })
 
-      setApplications((current) => [
-        ...current,
-        {
-          id: `APP-${Date.now()}`,
-          election: selectedElection.election_name,
-          department: form.department,
-          status: 'Pending review',
-          submittedAt: new Date().toLocaleDateString(),
-        },
-      ])
+      const record = {
+        id: response?.application?.application_id || null,
+        election: selectedElection.election_name,
+        department: form.department,
+        status: response?.application?.status === 'PENDING' ? 'Pending review' : (response?.application?.status || 'Pending review'),
+        submittedAt: new Date().toLocaleDateString(),
+      }
+      const next = [...applications.filter((a) => a.id !== record.id), record]
+      setApplications(next)
+      try {
+        localStorage.setItem('candidate_applications', JSON.stringify(next))
+      } catch (e) {
+        console.error('Failed to persist application:', e)
+      }
       setStatus('success')
       setTab('status')
       localStorage.removeItem('candidate_application_draft')
@@ -322,7 +337,7 @@ export default function CandidatePortal() {
             <div className="surface-card empty-state">
               <span className="empty-state__icon">📄</span>
               <h3>No active applications</h3>
-              <p>Register as a formal candidate for an upcoming election. Ensure you&apos;ve read the compliance guidelines before submitting.</p>
+              <p>Register as a formal candidate for an upcoming election. The election office reviews every submission before your name appears on the ballot.</p>
             </div>
           ) : (
             <div className="table-shell">

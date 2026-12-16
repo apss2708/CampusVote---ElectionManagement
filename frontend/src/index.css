@@ -1690,12 +1690,23 @@ a {
 }
 
 .cv-hero-inner {
-  max-width: var(--cv-container-xl, 1200px);
+  /* Align the hero's content edge with .cv-public-section at every width:
+     that container is --cv-container-lg wide and pads with --cv-space-6
+     (bumping to --cv-space-8 from 1024px up), and the hero applies the same
+     padding outside its own inner box. */
+  max-width: calc(var(--cv-container-lg) - (var(--cv-space-6) * 2));
   margin: 0 auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--cv-space-12);
   align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .cv-hero { padding-inline: var(--cv-space-8); }
+  .cv-hero-inner {
+    max-width: calc(var(--cv-container-lg) - (var(--cv-space-8) * 2));
+  }
 }
 
 .cv-hero-copy {

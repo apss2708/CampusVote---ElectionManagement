@@ -1,11 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FadeInUp, AnimatedButton } from './AnimationWrapper';
+import PublicFooter from './PublicFooter.jsx';
 
 export default function NotFound() {
   const navigate = useNavigate();
 
   return (
+    <>
     <div className="portal-page portal-page--narrow" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80dvh', gap: 'var(--gap-md)' }}>
       <motion.div
         initial={{ rotate: -10, scale: 0.8, opacity: 0 }}
@@ -27,7 +29,7 @@ export default function NotFound() {
             onClick={() => navigate('/')} 
             className="button button--primary"
           >
-            Return to Hub
+            Return home
           </AnimatedButton>
           <button onClick={() => navigate(-1)} className="button button--ghost">
             Go Back
@@ -35,5 +37,7 @@ export default function NotFound() {
         </div>
       </FadeInUp>
     </div>
+    <PublicFooter />
+    </>
   );
 }

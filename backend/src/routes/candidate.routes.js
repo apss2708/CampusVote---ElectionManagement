@@ -1,4 +1,5 @@
 const express = require('express');
+const { Op } = require('sequelize');
 const { Candidate, Election, CandidateApplication } = require('../models/index.js');
 const fabricService = require('../services/fabricService.js');
 const { authenticate, authorize  } = require('../middleware/auth.middleware.js');
@@ -188,9 +189,11 @@ router.put('/applications/:id/status', authenticate, authorize('admin'), csrfPro
             review_notes: notes || null,
         });
 
-        // Optional promotion to candidate if approved and district is known
+        // Promotion to candidate on approval. A candidate may be campus-wide
+        // (no constituency), so a missing district must not block promotion —
+        // otherwise approved applications silently never become candidates.
         let candidate = null;
-        if (requestedStatus === 'APPROVED' && application.requested_district_id) {
+        if (requestedStatus === 'APPROVED') {
             const existingCandidate = await Candidate.findOne({
                 where: {
                     election_id: application.election_id,
@@ -198,12 +201,25 @@ router.put('/applications/:id/status', authenticate, authorize('admin'), csrfPro
                 },
             });
             if (!existingCandidate) {
+                // Prefer the district recorded on the application; otherwise
+                // inherit the one already used by this election's candidates.
+                let districtId = application.requested_district_id || null;
+                if (!districtId) {
+                    const sibling = await Candidate.findOne({
+                        where: { election_id: application.election_id, district_id: { [Op.ne]: null } },
+                        order: [['created_at', 'ASC']],
+                    });
+                    districtId = sibling?.district_id || null;
+                }
+
                 candidate = await Candidate.create({
                     election_id: application.election_id,
                     full_name: application.applicant_name,
                     party_name: application.requested_party_name || 'Independent',
                     party_symbol: application.requested_party_symbol || null,
-                    district_id: application.requested_district_id,
+                    district_id: districtId,
+                    position_title: application.department || 'Candidate',
+                    manifesto_summary: application.manifesto || null,
                     status: 'active',
                 });
             } else {
@@ -281,15 +297,29 @@ router.post('/', authenticate, authorize('admin'), csrfProtection, validateCandi
             partySymbol,
             districtId,
             candidatePhoto,
+            positionTitle,
+            manifestoSummary,
         } = req.body;
 
         // Validate required fields
-        if (!electionId || !fullName || !partyName || !districtId) {
+        if (!electionId || !fullName || !partyName) {
             return res.status(400).json({
                 success: false,
                 error: 'Missing required fields',
-                required: ['electionId', 'fullName', 'partyName', 'districtId'],
+                required: ['electionId', 'fullName', 'partyName'],
             });
+        }
+
+        // districtId is optional: campus-wide candidates have no constituency.
+        // When omitted, inherit the district already used by this election so
+        // the ballot stays internally consistent.
+        let resolvedDistrictId = districtId || null;
+        if (!resolvedDistrictId) {
+            const sibling = await Candidate.findOne({
+                where: { election_id: electionId, district_id: { [Op.ne]: null } },
+                order: [['created_at', 'ASC']],
+            });
+            resolvedDistrictId = sibling?.district_id || null;
         }
 
         // Verify election exists and is in valid state
@@ -309,7 +339,7 @@ router.post('/', authenticate, authorize('admin'), csrfProtection, validateCandi
             });
         }
 
-        if (['ACTIVE', 'COMPLETED', 'CANCELLED'].includes(election.status)) {
+        if (['COMPLETED', 'CANCELLED'].includes(election.status)) {
             return res.status(403).json({
                 success: false,
                 error: `Cannot add candidates to election in ${election.status} status`,
@@ -337,8 +367,10 @@ router.post('/', authenticate, authorize('admin'), csrfProtection, validateCandi
             full_name: fullName,
             party_name: partyName,
             party_symbol: partySymbol,
-            district_id: districtId,
+            district_id: resolvedDistrictId,
             candidate_photo: candidatePhoto,
+            position_title: positionTitle || 'Candidate',
+            manifesto_summary: manifestoSummary || null,
             status: 'active',
         });
 
@@ -349,7 +381,7 @@ router.post('/', authenticate, authorize('admin'), csrfProtection, validateCandi
                 electionId,
                 fullName,
                 partyName,
-                districtId
+                resolvedDistrictId
             );
         } catch (blockchainError) {
             console.error('Blockchain registration error:', blockchainError.message);

@@ -21,10 +21,25 @@ export async function emailLogin(credentials) {
 }
 
 /**
- * Mock Aadhaar identity verification.
+ * Authenticate voter via Aadhaar number + password.
  */
-export async function aadhaarVerify(aadharNumber) {
-  return api.post('/api/v1/auth/aadhaar-verify', { aadharNumber });
+export async function aadhaarLogin(credentials) {
+  const data = await api.post('/api/v1/auth/login-aadhaar', credentials);
+  if (data.token) {
+    setToken(data.token);
+    localStorage.setItem('voter_info', JSON.stringify(data.user));
+    localStorage.setItem('auth_type', 'voter');
+  }
+  return data;
+}
+
+/**
+ * Register an additional administrator.
+ * The first admin is created by the seed; every later one requires a
+ * valid admin bearer token (enforced server-side).
+ */
+export async function adminRegister(payload) {
+  return api.post('/api/v1/auth/admin/register', payload);
 }
 
 /**

@@ -83,3 +83,21 @@ export function bulkValidateVoters(voters) {
 export function bulkImportVoters(voters) {
   return api.post('/api/v1/auth/voters/bulk-import', { voters });
 }
+
+/**
+ * List candidate applications submitted through the Candidate portal (admin only).
+ */
+export function getCandidateApplications() {
+  return api.get('/api/v1/candidates/applications');
+}
+
+/**
+ * Approve or reject a candidate application. Approving promotes the
+ * applicant to a candidate on the election's ballot.
+ * @param {string} applicationId
+ * @param {'APPROVED'|'REJECTED'} status
+ * @param {string} [notes]
+ */
+export function reviewCandidateApplication(applicationId, status, notes = '') {
+  return api.put(`/api/v1/candidates/applications/${applicationId}/status`, { status, notes });
+}

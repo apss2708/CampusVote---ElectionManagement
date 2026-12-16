@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { adminLogin, getStoredAdmin, logout } from '../api/auth.js'
-import { getAuditLogs, getVoters, getRegistrations, approveVoter, bulkValidateVoters, bulkImportVoters } from '../api/admin.js'
-import { createElection, getCandidates, getElections, updateElectionStatus, proposeElectionStatus, getElectionStatusProposals, approveElectionStatusProposal } from '../api/elections.js'
+import { getAuditLogs, getVoters, getRegistrations, approveVoter, bulkValidateVoters, bulkImportVoters, getCandidateApplications, reviewCandidateApplication } from '../api/admin.js'
+import { createElection, getCandidates, getElections, updateElectionStatus, proposeElectionStatus, getElectionStatusProposals, approveElectionStatusProposal, addCandidate } from '../api/elections.js'
 import { getMlHealth } from '../api/ml.js'
 import { exportAuditLogs, getTurnoutMetrics, runWhatIfSimulation } from '../api/operations.js'
 import { getBoothSessionQueue, pauseBoothSession, resumeBoothSession, startBoothSession, stopBoothSession } from '../api/supervisor.js'
@@ -62,12 +63,26 @@ function AdminLogin({ onLogin, error }) {
 export default function AdminPage() {
   const [admin, setAdmin] = useState(() => getStoredAdmin())
   const { showToast } = useToast()
+  const navigate = useNavigate()
   const [tab, setTab] = useState('dashboard')
   const [error, setError] = useState(null)
   const [elections, setElections] = useState([])
+  // Election ids that currently carry an open status-change proposal. The
+  // "Approve pending" action is rendered only for these, so the button never
+  // appears where there is nothing to approve.
+  const [pendingProposalIds, setPendingProposalIds] = useState(() => new Set())
   const [voters, setVoters] = useState([])
   const [auditLogs, setAuditLogs] = useState([])
   const [candidates, setCandidates] = useState([])
+  const [applications, setApplications] = useState([])
+  const [reviewing, setReviewing] = useState({})
+  const [isAddingCandidate, setIsAddingCandidate] = useState(false)
+  const [newCandidate, setNewCandidate] = useState({
+    fullName: '',
+    partyName: '',
+    positionTitle: 'Candidate',
+    manifestoSummary: '',
+  })
   const [mlHealth, setMlHealth] = useState(null)
   const [registrations, setRegistrations] = useState(null)
   const [regSearch, setRegSearch] = useState('')
@@ -109,6 +124,37 @@ export default function AdminPage() {
     voterIdsCsv: '',
   })
 
+  // Only elections that can still move status can hold an open proposal.
+  async function syncPendingProposals(list) {
+    const checkable = (list || []).filter(
+      (election) => election.status === 'upcoming' || election.status === 'active',
+    )
+    if (!checkable.length) {
+      setPendingProposalIds(new Set())
+      return
+    }
+    const settled = await Promise.allSettled(
+      checkable.map((election) => getElectionStatusProposals(election.election_id)),
+    )
+    const open = new Set()
+    settled.forEach((result, index) => {
+      if (result.status !== 'fulfilled') return
+      const proposals = result.value?.proposals || []
+      if (proposals.some((proposal) => proposal.status === 'PENDING')) {
+        open.add(checkable[index].election_id)
+      }
+    })
+    setPendingProposalIds(open)
+  }
+
+  async function refreshElections() {
+    const response = await getElections({ limit: 12 })
+    const list = response.elections || []
+    setElections(list)
+    await syncPendingProposals(list)
+    return list
+  }
+
   useEffect(() => {
     if (!admin) return
 
@@ -117,6 +163,7 @@ export default function AdminPage() {
         const electionResponse = await getElections({ limit: 12 })
         const electionList = electionResponse.elections || []
         setElections(electionList)
+        syncPendingProposals(electionList)
 
         const activeElectionId = electionList.find((election) => election.status === 'active')?.election_id || electionList[0]?.election_id
         setFieldOps((current) => ({
@@ -124,13 +171,14 @@ export default function AdminPage() {
           electionId: current.electionId || activeElectionId || '',
         }))
 
-        const [votersResponse, auditResponse, mlResponse, candidateResponse, registrationsResponse, turnoutResponse] = await Promise.allSettled([
+        const [votersResponse, auditResponse, mlResponse, candidateResponse, registrationsResponse, turnoutResponse, applicationsResponse] = await Promise.allSettled([
           getVoters({ limit: 10 }),
           getAuditLogs({ limit: 10 }),
           getMlHealth(),
           activeElectionId ? getCandidates(activeElectionId) : Promise.resolve({ candidates: [] }),
           getRegistrations({ limit: 50 }),
           getTurnoutMetrics(),
+          getCandidateApplications(),
         ])
 
         if (votersResponse.status === 'fulfilled') setVoters(votersResponse.value.voters || [])
@@ -139,6 +187,7 @@ export default function AdminPage() {
         if (candidateResponse.status === 'fulfilled') setCandidates(candidateResponse.value.candidates || [])
         if (registrationsResponse.status === 'fulfilled') setRegistrations(registrationsResponse.value)
         if (turnoutResponse.status === 'fulfilled') setTurnoutMetrics(turnoutResponse.value.turnout || turnoutResponse.value)
+        if (applicationsResponse.status === 'fulfilled') setApplications(applicationsResponse.value.applications || [])
       } catch (err) {
         setError(err.message || 'Failed to load admin data.')
       }
@@ -178,6 +227,62 @@ export default function AdminPage() {
       setApproving(prev => ({ ...prev, [voterId]: false }))
     }
   }, [])
+
+  const refreshCandidates = useCallback(async () => {
+    const electionId = elections.find((e) => e.status === 'active')?.election_id || elections[0]?.election_id
+    if (!electionId) return
+    try {
+      const fresh = await getCandidates(electionId)
+      setCandidates(fresh.candidates || [])
+    } catch (err) {
+      console.error('Failed to refresh candidates:', err)
+    }
+  }, [elections])
+
+  const handleReviewApplication = useCallback(async (applicationId, status) => {
+    setReviewing((prev) => ({ ...prev, [applicationId]: true }))
+    try {
+      const res = await reviewCandidateApplication(applicationId, status)
+      setApplications((prev) => prev.map((a) => (a.application_id === applicationId ? { ...a, status } : a)))
+      showToast({
+        message: status === 'APPROVED'
+          ? (res.candidate ? `${res.application?.applicant_name} added to the ballot.` : `${res.application?.applicant_name} approved.`)
+          : `${res.application?.applicant_name} rejected.`,
+        type: status === 'APPROVED' ? 'success' : 'info',
+      })
+      if (status === 'APPROVED') await refreshCandidates()
+    } catch (err) {
+      const detail = err?.data?.details
+      showToast({ message: `Review failed: ${Array.isArray(detail) ? detail[0]?.message : (err.message)}`, type: 'error' })
+    } finally {
+      setReviewing((prev) => ({ ...prev, [applicationId]: false }))
+    }
+  }, [refreshCandidates])
+
+  const handleAddCandidate = useCallback(async (e) => {
+    e.preventDefault()
+    const electionId = elections.find((el) => el.status !== 'completed')?.election_id || elections[0]?.election_id
+    if (!electionId) {
+      showToast({ message: 'Create an election before adding candidates.', type: 'error' })
+      return
+    }
+    try {
+      await addCandidate({
+        electionId,
+        fullName: newCandidate.fullName.trim(),
+        partyName: newCandidate.partyName.trim() || 'Independent',
+        positionTitle: newCandidate.positionTitle.trim() || 'Candidate',
+        manifestoSummary: newCandidate.manifestoSummary.trim() || null,
+      })
+      showToast({ message: `${newCandidate.fullName} added to the ballot.`, type: 'success' })
+      setIsAddingCandidate(false)
+      setNewCandidate({ fullName: '', partyName: '', positionTitle: 'Candidate', manifestoSummary: '' })
+      await refreshCandidates()
+    } catch (err) {
+      const detail = err?.data?.details
+      showToast({ message: `Adding candidate failed: ${Array.isArray(detail) ? detail[0]?.message : err.message}`, type: 'error' })
+    }
+  }, [elections, newCandidate, refreshCandidates])
 
   const handleAuditSearch = useCallback(async () => {
     try {
@@ -514,7 +619,6 @@ export default function AdminPage() {
   const [newElection, setNewElection] = useState({
     election_name: '',
     election_type: 'INSTITUTIONAL',
-    district_id: 'All',
     start_date: '',
     end_date: '',
   })
@@ -524,29 +628,30 @@ export default function AdminPage() {
     try {
       await createElection(newElection)
       setIsCreating(false)
-      const response = await getElections({ limit: 12 })
-      setElections(response.elections || [])
+      await refreshElections()
       setNewElection({
         election_name: '',
         election_type: 'INSTITUTIONAL',
-        district_id: 'All',
         start_date: '',
         end_date: '',
       })
+      showToast({ message: 'Election created — set it to Active to open voting.', type: 'success' })
     } catch (err) {
-      showToast({ message: `Election creation failed: ${err.message}`, type: 'error' })
+      const detail = err?.data?.details
+      const firstMsg = Array.isArray(detail) && detail[0]?.message
+      showToast({ message: `Election creation failed: ${firstMsg || err.message}`, type: 'error' })
     }
   }
 
   async function handleStatusChange(electionId, status) {
     try {
       await updateElectionStatus(electionId, status)
-      const response = await getElections({ limit: 12 })
-      setElections(response.elections || [])
+      await refreshElections()
     } catch (err) {
       if (err.status === 403 && /proposal/i.test(err.message)) {
         try {
           await proposeElectionStatus(electionId, status, `Auto-proposed by ${admin?.username || 'admin'}`)
+          setPendingProposalIds((current) => new Set(current).add(electionId))
           showToast({ message: 'Status proposal created. Awaiting multi-party approval.', type: 'success' })
         } catch (proposalErr) {
           showToast({ message: `Failed to create status proposal: ${proposalErr.message}`, type: 'error' })
@@ -563,11 +668,15 @@ export default function AdminPage() {
       const pending = (data.proposals || []).find((p) => p.status === 'PENDING')
       if (!pending) {
         showToast({ message: 'No pending status proposal found for this election.', type: 'warning' })
+        setPendingProposalIds((current) => {
+          const next = new Set(current)
+          next.delete(electionId)
+          return next
+        })
         return
       }
       await approveElectionStatusProposal(electionId, pending.approval_id)
-      const response = await getElections({ limit: 12 })
-      setElections(response.elections || [])
+      await refreshElections()
       showToast({ message: 'Approval recorded.', type: 'success' })
     } catch (err) {
       showToast({ message: `Approval failed: ${err.message}`, type: 'error' })
@@ -1043,16 +1152,15 @@ export default function AdminPage() {
                         </AnimatedButton>
                       ) : null}
                       {election.status === 'completed' ? (
-                        <AnimatedButton className="button button--primary button--inline" onClick={() => handleStatusChange(election.election_id, 'certified')}>
-                          Certify & Publish
+                        <AnimatedButton className="button button--primary button--inline" onClick={() => navigate('/results')}>
+                          View results
                         </AnimatedButton>
                       ) : null}
-                      {election.status === 'certified' ? (
-                        <span className="detail-inline" style={{ color: 'var(--cv-success-700)', fontWeight: 600 }}>✅ Certified</span>
+                      {pendingProposalIds.has(election.election_id) ? (
+                        <AnimatedButton className="button button--ghost button--inline" onClick={() => handleApprovePendingStatus(election.election_id)}>
+                          Approve pending
+                        </AnimatedButton>
                       ) : null}
-                      <AnimatedButton className="button button--ghost button--inline" onClick={() => handleApprovePendingStatus(election.election_id)}>
-                        Approve Pending
-                      </AnimatedButton>
                     </td>
                   </motion.tr>
                 ))}
@@ -1069,48 +1177,179 @@ export default function AdminPage() {
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -15 }}
-          className="surface-card table-shell"
+          style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}
         >
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Party</th>
-                <th>District</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {candidates.length === 0 ? (
-                <tr>
-                  <td colSpan={4}>
-                    <div className="empty-state">
-                      <span className="empty-state__icon">👥</span>
-                      <h3>No candidates yet</h3>
-                      <p>Register candidates for this election before voting opens.</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : null}
-              {candidates.map((candidate, idx) => (
-                <motion.tr 
-                  key={candidate.candidate_id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: idx * 0.05 }}
+          {/* Applications submitted through the Candidate portal */}
+          <div className="surface-card table-shell">
+            <div className="section-heading section-heading--compact">
+              <p className="section-kicker">Nominations</p>
+              <h2>Candidate applications</h2>
+            </div>
+            {applications.filter((a) => a.status === 'PENDING').length === 0 ? (
+              <div className="empty-state">
+                <span className="empty-state__icon">📄</span>
+                <h3>No applications waiting for review</h3>
+                <p>Applications submitted from the Candidate portal appear here for approval or rejection.</p>
+              </div>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Applicant</th>
+                    <th>Student ID</th>
+                    <th>Department</th>
+                    <th>Submitted</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {applications.filter((a) => a.status === 'PENDING').map((application) => (
+                    <tr key={application.application_id}>
+                      <td><strong>{application.applicant_name}</strong></td>
+                      <td>{application.student_id}</td>
+                      <td>{application.department || '—'}</td>
+                      <td>{application.created_at ? new Date(application.created_at).toLocaleDateString() : '—'}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button
+                            type="button"
+                            className="button button--primary button--inline"
+                            disabled={reviewing[application.application_id]}
+                            onClick={() => handleReviewApplication(application.application_id, 'APPROVED')}
+                          >
+                            {reviewing[application.application_id] ? 'Approving…' : 'Approve'}
+                          </button>
+                          <button
+                            type="button"
+                            className="button button--ghost button--inline"
+                            disabled={reviewing[application.application_id]}
+                            onClick={() => handleReviewApplication(application.application_id, 'REJECTED')}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* Ballot */}
+          <div className="surface-card table-shell">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap' }}>
+              <div className="section-heading section-heading--compact">
+                <p className="section-kicker">Ballot</p>
+                <h2>Registered candidates</h2>
+              </div>
+              <AnimatedButton
+                className="button button--primary"
+                onClick={() => setIsAddingCandidate((v) => !v)}
+              >
+                {isAddingCandidate ? 'Cancel' : 'Add candidate'}
+              </AnimatedButton>
+            </div>
+
+            <AnimatePresence>
+              {isAddingCandidate && (
+                <motion.form
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  onSubmit={handleAddCandidate}
+                  className="form-card"
+                  style={{ overflow: 'hidden', marginBottom: '20px' }}
                 >
-                  <td><strong>{candidate.full_name || candidate.candidate_name}</strong></td>
-                  <td>{candidate.party_name || 'Independent'}</td>
-                  <td>{candidate.district_id || 'NA'}</td>
-                  <td>
-                    <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, background: 'var(--cv-surface-2)' }}>
-                      {candidate.status || 'Pending'}
-                    </span>
-                  </td>
-                </motion.tr>
-              ))}
-            </tbody>
-          </table>
+                  <div className="field-grid">
+                    <label>
+                      <span className="field-label">Full name</span>
+                      <input
+                        className="field-input"
+                        value={newCandidate.fullName}
+                        onChange={(e) => setNewCandidate({ ...newCandidate, fullName: e.target.value })}
+                        required
+                        placeholder="e.g. Ananya Rao"
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">Party / group</span>
+                      <input
+                        className="field-input"
+                        value={newCandidate.partyName}
+                        onChange={(e) => setNewCandidate({ ...newCandidate, partyName: e.target.value })}
+                        placeholder="Independent"
+                      />
+                    </label>
+                  </div>
+                  <div className="field-grid">
+                    <label>
+                      <span className="field-label">Position</span>
+                      <input
+                        className="field-input"
+                        value={newCandidate.positionTitle}
+                        onChange={(e) => setNewCandidate({ ...newCandidate, positionTitle: e.target.value })}
+                        placeholder="Candidate"
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">Manifesto summary</span>
+                      <input
+                        className="field-input"
+                        value={newCandidate.manifestoSummary}
+                        onChange={(e) => setNewCandidate({ ...newCandidate, manifestoSummary: e.target.value })}
+                        placeholder="Optional one-liner"
+                      />
+                    </label>
+                  </div>
+                  <div className="form-actions">
+                    <AnimatedButton type="submit" className="button button--primary">Add to ballot</AnimatedButton>
+                  </div>
+                </motion.form>
+              )}
+            </AnimatePresence>
+
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Party</th>
+                  <th>Position</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {candidates.length === 0 ? (
+                  <tr>
+                    <td colSpan={4}>
+                      <div className="empty-state">
+                        <span className="empty-state__icon">👥</span>
+                        <h3>No candidates yet</h3>
+                        <p>Approve an application or add a candidate directly to build the ballot.</p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : null}
+                {candidates.map((candidate, idx) => (
+                  <motion.tr 
+                    key={candidate.candidate_id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: idx * 0.05 }}
+                  >
+                    <td><strong>{candidate.full_name || candidate.candidate_name}</strong></td>
+                    <td>{candidate.party_name || 'Independent'}</td>
+                    <td>{candidate.position_title || 'Candidate'}</td>
+                    <td>
+                      <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, background: 'var(--cv-surface-2)' }}>
+                        {candidate.status || 'active'}
+                      </span>
+                    </td>
+                  </motion.tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </motion.div>
       ) : null}
 

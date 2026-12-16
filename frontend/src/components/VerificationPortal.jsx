@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { verifyReceipt } from '../api/votes.js'
 import { motion } from 'framer-motion'
+import PublicFooter from './PublicFooter.jsx'
 
 /**
  * Public receipt verification.
@@ -56,8 +57,8 @@ export default function VerificationPortal() {
         <h1>Confirm your receipt against the recorded ballot.</h1>
         <p>
           Every cast ballot is stored with a receipt hash. Entering it proves that
-          your vote was recorded — the response never includes your choice, so you
-          can check without anyone learning how you voted.
+          your vote was recorded — the response never includes your choice, so
+          checking your own receipt reveals nothing about how you voted.
         </p>
       </div>
 
@@ -144,8 +145,8 @@ export default function VerificationPortal() {
 
           <div className="surface-note surface-note--info" style={{ marginTop: '20px' }}>
             Your ballot choice is not returned by this check — that is deliberate.
-            Only the election office can see totals, and totals never point back to a
-            voter.
+            Results are published as totals on the public results page, and totals
+            never point back to an individual voter.
           </div>
 
           <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--cv-line-soft)' }}>
@@ -156,6 +157,7 @@ export default function VerificationPortal() {
           </div>
         </div>
       ) : null}
+      <PublicFooter />
     </section>
   )
 }

@@ -63,7 +63,7 @@ function resolveDistrict(voter) {
 const COPY = {
   en: {
     welcome: 'Secure Polling Station. Identity check takes < 2 minutes.',
-    intro: "Place your institutional smart card or use the biometric scanner below to verify your eligibility. Your record will be pseudonymized for total anonymity.",
+    intro: "Sign in with your institutional email or Aadhaar number to confirm your eligibility before the ballot opens.",
     start: 'Initialize Biometric Scan',
     scanning: 'Verifying Identity...',
     scanHint: 'Place your finger firmly on the biometric sensor. Your raw data is never stored; we generate a one-time cryptographic proof of eligibility.',
@@ -78,7 +78,6 @@ const COPY = {
     back: 'Previous Step',
     noCandidates: 'No registered candidates found for this district.',
     loadingCandidates: 'Polling candidate database...',
-    demo: 'Institutional Demo Environment',
     retry: 'Retry Verification',
   },
   hi: {
@@ -98,7 +97,6 @@ const COPY = {
     back: 'पीछे',
     noCandidates: 'इस जिले के लिए कोई पंजीकृत उम्मीदवार नहीं मिला।',
     loadingCandidates: 'उम्मीदवार डेटाबेस की जांच की जा रही है...',
-    demo: 'संस्थागत डेमो वातावरण',
     retry: 'पुनः प्रयास करें',
   },
   ta: {
@@ -118,7 +116,6 @@ const COPY = {
     back: 'திரும்பு',
     noCandidates: 'செயலில் உள்ள தேர்தலுக்கான வேட்பாளர்கள் இல்லை.',
     loadingCandidates: 'வேட்பாளர்கள் ஏற்றப்படுகிறார்கள்',
-    demo: 'டெமோ முறை',
   },
   bn: {
     welcome: 'ভোট দেওয়ার জন্য প্রস্তুত',
@@ -137,7 +134,6 @@ const COPY = {
     back: 'ফিরে যান',
     noCandidates: 'সক্রিয় নির্বাচনের জন্য কোনো প্রার্থী উপলব্ধ নেই।',
     loadingCandidates: 'প্রার্থীদের লোড করা হচ্ছে',
-    demo: 'ডেমো মোড',
   },
   te: {
     welcome: 'ఓటు వేయడానికి సిద్ధంగా ఉంది',
@@ -156,7 +152,6 @@ const COPY = {
     back: 'వెనుకకు',
     noCandidates: 'యాక్టివ్ ఎన్నిక కోసం ఎలాంటి అభ్యర్థులు లేరు.',
     loadingCandidates: 'అభ్యర్థులను లోడ్ చేస్తోంది',
-    demo: 'డెమో మోడ్',
   },
   mr: {
     welcome: 'मतदान करण्यासाठी तयार',
@@ -175,7 +170,6 @@ const COPY = {
     back: 'मागे',
     noCandidates: 'सध्याच्या निवडणुकीसाठी कोणतेही उमेदवार उपलब्ध नाहीत.',
     loadingCandidates: 'उमेदवार लोड केले जात आहेत',
-    demo: 'डेमो मोड',
   },
 }
 
@@ -205,19 +199,6 @@ const SPOKEN_COPY = {
     mr: 'सत्यापित. आपण मतदान सुरू करू शकता.',
   },
 }
-
-const DEMO_VOTER = {
-  fullName: 'Demo Voter',
-  districtId: 'General',
-  voterId: 'DEMO-001',
-  hasVoted: false,
-}
-
-const DEMO_CANDIDATES = [
-  { id: 'cand-a', name: 'Aarav Mehta', party: 'Progress Alliance' },
-  { id: 'cand-b', name: 'Diya Sharma', party: 'Campus Forward' },
-  { id: 'cand-c', name: 'Kavin Iyer', party: 'Independent' },
-]
 
 const INITIAL_STATE = {
   step: 'welcome',
@@ -291,16 +272,6 @@ function normalizeCandidate(candidate, index) {
 function normalizeElectionCandidates(data) {
   const raw = data?.candidates || data?.election?.candidates || []
   return raw.map(normalizeCandidate)
-}
-
-function createDemoReceipt(candidate) {
-  const receiptId = Math.random().toString(36).slice(2, 9).toUpperCase()
-  return {
-    receiptId,
-    timestamp: new Date().toISOString(),
-    terminalId: 'TERM-WEB-001',
-    candidateName: candidate?.name || 'Candidate',
-  }
 }
 
 function Fingerprint() {
@@ -471,10 +442,7 @@ export default function VoterUI() {
           ...current,
           error: `Failed to retrieve candidates: ${error.message}`,
           note: 'Please notify the presiding officer at your polling station.',
-          // Fallback only if we're in a known demo environment
-          candidates: window.location.hostname === 'localhost' ? [
-            { id: 'cand-a', name: 'Wait, loading...', party: 'Retrying connection' }
-          ] : []
+          candidates: [],
         }))
       } finally {
         if (!cancelled) setLoading(false)

@@ -399,10 +399,10 @@ router.delete('/:id', authenticate, authorize('admin'), csrfProtection, async (r
             return res.status(403).json({ success: false, error: 'You can only delete your own elections' });
         }
 
-        if (election.status !== 'PENDING') {
+        if (election.status !== 'PENDING' && election.status !== 'CANCELLED') {
             return res.status(403).json({
                 success: false,
-                error: 'Can only delete upcoming elections. Use cancel for active elections.',
+                error: 'Only upcoming or cancelled elections can be deleted. Close active elections first.',
             });
         }
 
@@ -449,11 +449,20 @@ router.put('/:id/status', authenticate, authorize('admin'), csrfProtection, vali
             CANCELLED: [],
         };
 
-        if (!validTransitions[election.status].includes(requested)) {
+        const allowedFrom = validTransitions[election.status];
+        if (!allowedFrom) {
+            return res.status(400).json({
+                success: false,
+                error: `Unknown election status "${election.status}"`,
+                validStatuses: Object.keys(validTransitions),
+            });
+        }
+
+        if (!allowedFrom.includes(requested)) {
             return res.status(400).json({
                 success: false,
                 error: `Cannot transition from ${election.status} to ${requested}`,
-                validTransitions: validTransitions[election.status].map((s) => REVERSE_STATUS_MAP[s]),
+                validTransitions: allowedFrom.map((s) => REVERSE_STATUS_MAP[s]),
             });
         }
 

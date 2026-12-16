@@ -242,6 +242,66 @@ router.post('/login-email', authLimiter, async (req, res) => {
 });
 
 /**
+ * POST /api/v1/auth/login-aadhaar
+ * Identify by Aadhaar number, then confirm with the account password.
+ * Aadhaar alone never grants a session — it acts as a second username.
+ */
+router.post('/login-aadhaar', authLimiter, async (req, res) => {
+    try {
+        const raw = String(req.body.aadharNumber || req.body.aadhaarNumber || '').replace(/\s/g, '');
+        const { password } = req.body;
+
+        if (!/^\d{12}$/.test(raw)) {
+            return res.status(400).json({ error: 'Aadhaar number must be 12 digits' });
+        }
+        if (!password) {
+            return res.status(400).json({ error: 'Password is required' });
+        }
+
+        const voter = await Voter.findOne({ where: { aadhar_number: raw } });
+        if (!voter) {
+            return res.status(404).json({
+                code: 'VOTER_NOT_FOUND',
+                error: 'No account found with this Aadhaar number.',
+            });
+        }
+
+        const isValid = voter.password ? await bcrypt.compare(password, voter.password) : false;
+        if (!isValid) {
+            return res.status(401).json({ error: 'Invalid credentials' });
+        }
+
+        if (voter.status !== 'active') {
+            return res.status(403).json({ code: 'APPROVAL_PENDING', error: 'Approval pending' });
+        }
+
+        const token = generateToken({
+            voterId: voter.voter_id,
+            districtId: voter.district_id,
+            adminId: voter.admin_id || null,
+            role: 'voter',
+        });
+
+        res.json({
+            success: true,
+            message: 'Login successful',
+            token,
+            user: {
+                voterId: voter.voter_id,
+                fullName: voter.full_name,
+                email: voter.email,
+                districtId: voter.district_id,
+                adminId: voter.admin_id,
+                hasVoted: voter.has_voted,
+            },
+        });
+    } catch (error) {
+        logger.error('AADHAAR_LOGIN_ERROR', { error: error.message });
+        res.status(500).json({ error: 'Login failed', message: error.message });
+    }
+});
+
+/**
  * POST /api/v1/auth/admin/register
  * Register a new admin user (SUPER_ADMIN only, or first admin bootstrap when table is empty)
  */

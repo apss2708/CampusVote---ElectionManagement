@@ -8,7 +8,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { 
   adminLogin, 
   emailLogin, 
-  aadhaarVerify
+  aadhaarLogin
 } from '../api/auth.js'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Shield, Lock } from 'lucide-react'
@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [adminForm, setAdminForm] = useState({ username: '', password: '' })
   const [emailForm, setEmailForm] = useState({ email: '', password: '' })
   const [aadhaarNumber, setAadhaarNumber] = useState('')
+  const [aadhaarPassword, setAadhaarPassword] = useState('')
   
   const [status, setStatus] = useState(null)
   const [studentFound, setStudentFound] = useState(null)
@@ -87,19 +88,23 @@ export default function LoginPage() {
     }
   }
 
-  const handleAadhaarVerify = async (e) => {
+  const handleAadhaarLogin = async (e) => {
     e.preventDefault()
     setStatus('loading')
     try {
-      const res = await aadhaarVerify(aadhaarNumber)
-      setStatus({ success: res.message })
-      // Simulation: after verification, guide to register or login via biometric
-      setTimeout(() => {
-        setVoterMethod('email')
-        setStatus(null)
-      }, 2000)
+      await aadhaarLogin({
+        aadharNumber: aadhaarNumber.replace(/\s/g, ''),
+        password: aadhaarPassword,
+      })
+      navigate('/app/voter')
     } catch (err) {
-      setStatus({ error: err.error || 'Identity verification failed. Please ensure the number is correct.' })
+      if (err.code === 'VOTER_NOT_FOUND') {
+        setStatus({ error: 'No account found with this Aadhaar number.' })
+      } else if (err.code === 'APPROVAL_PENDING') {
+        setStatus({ info: 'Your registration is still pending admin approval. Please check back later.' })
+      } else {
+        setStatus({ error: err.error || err.message || 'Login failed' })
+      }
     }
   }
 
@@ -175,7 +180,7 @@ export default function LoginPage() {
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        onSubmit={voterMethod === 'email' ? handleEmailLogin : handleAadhaarVerify}
+                        onSubmit={voterMethod === 'email' ? handleEmailLogin : handleAadhaarLogin}
                       >
                         {/* Email Login Form */}
                         {voterMethod === 'email' && (
@@ -210,11 +215,11 @@ export default function LoginPage() {
                           </div>
                         )}
 
-                        {/* Aadhaar Verification Form */}
+                        {/* Aadhaar Login Form */}
                         {voterMethod === 'aadhaar' && (
                           <div key="aadhaar-fields" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cv-space-6)' }}>
                             <p className="cv-body cv-text-muted">
-                              Verify your identity using your 12-digit Aadhaar number for instant eligibility check.
+                              Sign in with the Aadhaar number on your voter record, then confirm with your password.
                             </p>
                             <Input
                               label="Aadhaar Number"
@@ -228,23 +233,22 @@ export default function LoginPage() {
                               }}
                               placeholder="XXXX XXXX XXXX"
                               required
+                              autoComplete="off"
                               style={{ 
                                 fontSize: 'clamp(1rem, 4vw, 1.25rem)', 
                                 letterSpacing: '0.1em',
                                 fontFamily: 'var(--cv-font-mono)',
                               }}
                             />
-                            <Alert variant="info" className="cv-bg-success-subtle cv-border-success cv-text-success" style={{ borderLeftWidth: '3px' }}>
-                              <strong>Demo mode</strong> — No real data is stored or verified. Use{' '}
-                              <button 
-                                type="button" 
-                                className="cv-link cv-body-sm cv-font-semibold"
-                                onClick={() => setAadhaarNumber('0000 0000 0000')}
-                              >
-                                0000 0000 0000
-                              </button>{' '}
-                              for demo.
-                            </Alert>
+                            <Input
+                              label="Password"
+                              type="password"
+                              value={aadhaarPassword}
+                              onChange={(e) => setAadhaarPassword(e.target.value)}
+                              placeholder="••••••••"
+                              required
+                              autoComplete="current-password"
+                            />
                           </div>
                         )}
 
@@ -261,9 +265,7 @@ export default function LoginPage() {
                         >
                           {status === 'loading' 
                             ? 'Authenticating...' 
-                            : (voterMethod === 'aadhaar' 
-                                ? 'Verify Identity' 
-                                : 'Sign In')}
+                            : 'Sign In'}
                         </Button>
                       </form>
                     </AnimatePresence>
@@ -415,7 +417,7 @@ export default function LoginPage() {
           <div className="cv-mt-8 cv-text-center cv-flex cv-flex-col cv-items-center cv-gap-3">
             <div className="cv-flex cv-items-center cv-gap-2 cv-body-sm cv-text-muted">
               <Shield size={14} />
-              <span>256-bit encrypted &bull; Credentials never stored in plaintext</span>
+              <span>HTTPS on every request &bull; Passwords hashed with bcrypt</span>
             </div>
             <p className="cv-body-sm">
               New to the campus? <button className="cv-link" onClick={() => navigate('/signup')}>Register your vote</button>

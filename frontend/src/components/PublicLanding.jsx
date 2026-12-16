@@ -10,10 +10,11 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  Menu, X, Shield, Zap, CheckCircle, BarChart3, Fingerprint, Lock, Globe,
-  ChevronRight, ArrowRight, Minus, Plus, Server, Users, Vote, FileCheck,
+  Menu, X, Shield, Zap, CheckCircle, BarChart3, Lock, Globe,
+  ChevronRight, ArrowRight, Minus, Plus, Users, Vote, FileCheck,
 } from 'lucide-react'
 import { Button } from './ui'
+import PublicFooter from './PublicFooter.jsx'
 import { getStoredAdmin, getStoredVoter } from '../api/auth.js'
 
 const fadeUp = {
@@ -33,19 +34,19 @@ const NAV_LINKS = [
 // Factual properties of the running system — no certification or
 // customer-count claims.
 const COMPLIANCE = [
-  { icon: Lock, label: 'AES-256 at rest' },
-  { icon: Shield, label: 'TLS encrypted transport' },
+  { icon: Lock, label: 'TLS encrypted transport' },
+  { icon: Shield, label: 'Encrypted data at rest' },
   { icon: FileCheck, label: 'Append-only audit log' },
-  { icon: Server, label: 'Secret ballot separation' },
+  { icon: Users, label: 'One vote per student' },
   { icon: Globe, label: 'Campus data residency' },
 ]
 
 const FEATURES = [
-  { icon: Fingerprint, label: 'Biometric check-in', desc: 'Fingerprint or facial recognition at campus kiosks ensures only eligible, verified students cast a ballot.' },
-  { icon: Shield, label: 'Fraud-aware operations', desc: 'The observer desk tracks vote velocity, terminal health, and suspicious patterns in real time.' },
-  { icon: FileCheck, label: 'Verifiable receipts', desc: 'Every ballot returns a cryptographic receipt any voter can independently verify after polls close.' },
-  { icon: BarChart3, label: 'Live results', desc: 'Tamper-proof tabulation updates as votes land — publish a public results page the moment polls close.' },
-  { icon: Zap, label: 'One-day setup', desc: 'Import the student roll via CSV or SSO, map departments, and launch voting terminals the same day.' },
+  { icon: CheckCircle, label: 'Verified check-in', desc: 'Students sign in with their institutional email or Aadhaar number. Eligibility and prior voting are checked before the ballot opens.' },
+  { icon: Shield, label: 'Fraud-aware operations', desc: 'The observer desk tracks turnout, terminal health, and anomaly alerts while polls are open.' },
+  { icon: FileCheck, label: 'Verifiable receipts', desc: 'Every ballot returns a 64-character receipt a voter can check in the public verification portal after polls close.' },
+  { icon: BarChart3, label: 'Live results', desc: 'Tabulation reads the ballot ledger and falls back to the database — results publish on a public page the moment polls close.' },
+  { icon: Zap, label: 'Same-day setup', desc: 'Import the student roll from Excel or CSV, map departments, and open the polls the same day.' },
   { icon: Users, label: 'Role-based controls', desc: 'Officers, observers, and auditors each get scoped permissions with a complete, append-only activity log.' },
 ]
 
@@ -53,47 +54,47 @@ const STEPS = [
   {
     number: '01',
     title: 'Configure the roll',
-    desc: 'Import student records via SSO or CSV, set eligibility rules per faculty or department, and schedule the voting window. Role-based invites go out to officers and observers automatically.',
-    bullets: ['CSV / SSO voter import', 'Department-level eligibility', 'Officer & observer invites'],
+    desc: 'Import student records from Excel or CSV, set eligibility rules per department, and schedule the voting window. Officers and observers each get their own scoped account.',
+    bullets: ['Excel / CSV voter import', 'Department-level eligibility', 'Scoped officer accounts'],
   },
   {
     number: '02',
     title: 'Students vote securely',
-    desc: 'Voters authenticate with biometrics or institutional credentials at a kiosk or their own device, cast an encrypted ballot, and receive a verifiable receipt — one vote per student, guaranteed.',
-    bullets: ['Biometric or SSO login', 'Encrypted anonymous ballot', 'Verifiable receipt issued'],
+    desc: 'Voters sign in with their institutional email or Aadhaar number, the system confirms eligibility and that they have not already voted, then they cast a single ballot and receive a verifiable receipt.',
+    bullets: ['Institutional or Aadhaar login', 'One ballot enforced server-side', 'Verifiable receipt issued'],
   },
   {
     number: '03',
     title: 'Publish verified results',
-    desc: 'Tabulation runs the moment polls close. Results go live on a public page, every receipt is independently checkable, and the full audit trail is exportable for the election committee.',
-    bullets: ['Instant public results', 'Receipt verification portal', 'Exportable audit trail'],
+    desc: 'Results go live on a public page as soon as polls close, every receipt is independently checkable, and the full audit trail is exportable for the election committee.',
+    bullets: ['Public results page', 'Receipt verification portal', 'Exportable audit trail'],
   },
 ]
 
 const FAQS = [
   {
     q: 'How do students prove they are eligible to vote?',
-    a: 'Each institution imports its official student roll via CSV or SSO. At the kiosk or on their device, students authenticate with biometrics or institutional credentials — the system checks eligibility in real time and allows exactly one ballot per election.',
+    a: 'The institution imports its official student roll from Excel or CSV. Students sign in with their institutional email or Aadhaar number, and the system checks their record and confirms they have not already voted before the ballot opens.',
   },
   {
     q: 'Can a student prove how they voted?',
-    a: 'Yes. Every ballot returns a cryptographic receipt. After polls close, any student can enter that receipt in the public verification portal to confirm their vote was counted — without revealing who they voted for.',
+    a: 'Every ballot returns a receipt. A student can enter that receipt in the public verification portal to confirm the ballot was recorded — the portal never reveals the choice that was made.',
   },
   {
-    q: 'How is voter anonymity protected?',
-    a: 'Ballots are separated from voter identity at submission. The system records that a student voted, never how they voted. Only aggregate, anonymized results are ever published.',
+    q: 'How does the system stop someone voting twice?',
+    a: 'A database constraint allows only one voting record per voter per election, and the server re-checks the voter status inside the same transaction that writes the ballot. A second attempt is rejected.',
   },
   {
-    q: 'What happens if a voting terminal goes offline?',
-    a: 'Terminals operate as a mesh — if one fails, voters are routed to the nearest healthy terminal. The observer desk receives live health alerts, and every ballot is queued and synced the moment connectivity returns.',
+    q: 'What happens if a student loses connection while voting?',
+    a: 'A transport failure is the only thing that queues a ballot locally; rejected ballots are never queued. The queue re-issues its timestamp and nonce before syncing, and the server still enforces one vote per student.',
   },
   {
     q: 'How long does deployment take?',
-    a: 'A first election can run the same day: import the roll, configure departments and the voting window, then launch. Larger multi-campus rollouts take one to two weeks of configuration.',
+    a: 'A first election can run the same day: import the roll, configure departments and the voting window, then open the polls. Larger multi-campus rollouts take one to two weeks of configuration.',
   },
   {
     q: 'Can observers and the press see results live?',
-    a: 'Yes. Authorized observers get a live monitoring desk showing turnout, terminal health, and anomaly alerts. A public results page can be published the moment polls close, with receipt verification open to everyone.',
+    a: 'Yes. Authorized observers get a monitoring desk showing turnout, terminal health, and anomaly alerts. A public results page publishes as soon as polls close, with receipt verification open to everyone.',
   },
 ]
 
@@ -174,12 +175,12 @@ export default function PublicLanding() {
               </span>
 
               <h1 id="hero-title" className="cv-hero-title">
-                Your students deserve an election&nbsp;no one can&nbsp;rig.
+                Your students deserve an election&nbsp;that shows&nbsp;its work.
               </h1>
 
               <p className="cv-hero-sub">
-                Biometric check-in, live fraud monitoring, and independently verifiable
-                receipts — one platform for the entire election lifecycle.
+                Verified student check-in, live election monitoring, and independently
+                verifiable receipts — one platform for the entire election lifecycle.
               </p>
 
               <div className="cv-hero-ctas">
@@ -240,12 +241,12 @@ export default function PublicLanding() {
                     </div>
                   </div>
                   <div className="cv-mock-terminal">
-                    <Fingerprint size={32} className="cv-mock-terminal-icon" />
+                    <Vote size={32} className="cv-mock-terminal-icon" />
                     <div>
                       <p className="cv-mock-terminal-title">Terminal A-3 · Ready</p>
-                      <p className="cv-mock-terminal-sub">Waiting for fingerprint check-in…</p>
+                      <p className="cv-mock-terminal-sub">Waiting for voter sign-in…</p>
                     </div>
-                    <span className="cv-mock-terminal-badge">Biometric</span>
+                    <span className="cv-mock-terminal-badge">Institutional ID</span>
                   </div>
                 </div>
               </div>
@@ -262,7 +263,7 @@ export default function PublicLanding() {
         </section>
 
         {/* ============ COMPLIANCE BAR ============ */}
-        <section className="cv-compliance-bar" aria-label="Security and compliance">
+        <section className="cv-compliance-bar" aria-label="Security and integrity">
           <div className="cv-compliance-inner">
             {COMPLIANCE.map((item) => (
               <div key={item.label} className="cv-compliance-item">
@@ -304,7 +305,7 @@ export default function PublicLanding() {
           <div className="cv-section-header">
             <div className="cv-section-header-content">
               <p id="steps-title" className="cv-section-kicker">How it works</p>
-              <h2 className="cv-section-title">Three steps to absolute integrity.</h2>
+              <h2 className="cv-section-title">Three steps from roll to results.</h2>
               <p className="cv-section-subtitle">
                 The same flow whether you are running a departmental vote or a
                 campus-wide general election.
@@ -360,10 +361,10 @@ export default function PublicLanding() {
 
             <motion.ul className="cv-security-grid" {...fadeUp}>
               {[
-                { icon: Lock, title: 'Encryption in transit and at rest', desc: 'TLS protects every request; stored records are encrypted with AES-256-GCM and keys never leave the server.' },
-                { icon: Shield, title: 'Ballot–voter separation', desc: 'Identity is stripped at submission. Nobody — not even admins — can link a vote to a voter.' },
+                { icon: Lock, title: 'Encryption in transit and at rest', desc: 'TLS protects every request in transit, and the hosted database encrypts stored records at rest.' },
+                { icon: Vote, title: 'Receipts never reveal a choice', desc: 'The verification portal confirms a ballot was recorded and stays silent on which candidate it chose. Public results are totals only.' },
                 { icon: FileCheck, title: 'Append-only audit trail', desc: 'Every critical event is written to an append-only log that officers and observers can review together.' },
-                { icon: Fingerprint, title: 'Biometric check-in', desc: 'Liveness-checked fingerprint or facial match stops impersonation at the kiosk.' },
+                { icon: CheckCircle, title: 'One vote per student', desc: 'A database constraint plus an in-transaction status check rejects any second ballot in the same election.' },
               ].map((item) => (
                 <li key={item.title} className="cv-security-card">
                   <span className="cv-security-card-icon" aria-hidden="true"><item.icon size={20} /></span>
@@ -432,51 +433,7 @@ export default function PublicLanding() {
       </main>
 
       {/* ============ FOOTER ============ */}
-      <footer className="cv-public-footer">
-        <div className="cv-footer-inner">
-          <div className="cv-footer-brand">
-            <div className="cv-brand">
-              <span className="cv-brand-mark" aria-hidden="true">CV</span>
-              <span className="cv-brand-copy">
-                <span className="cv-kicker">Campus election software</span>
-                <span className="cv-brand-name">CampusVote</span>
-              </span>
-            </div>
-            <p className="cv-footer-tagline">
-              Secure, verifiable digital elections for universities and student
-              organizations.
-            </p>
-          </div>
-
-          <nav className="cv-footer-cols" aria-label="Footer">
-            <div className="cv-footer-col">
-              <h3 className="cv-footer-col-title">Product</h3>
-              <button className="cv-footer-link" onClick={() => scrollTo('platform-features')}>Features</button>
-              <button className="cv-footer-link" onClick={() => scrollTo('how-it-works')}>How it works</button>
-              <button className="cv-footer-link" onClick={() => navigate('/demo')}>Live demo</button>
-            </div>
-            <div className="cv-footer-col">
-              <h3 className="cv-footer-col-title">Portals</h3>
-              <button className="cv-footer-link" onClick={() => navigate('/login')}>Voter login</button>
-              <button className="cv-footer-link" onClick={() => navigate('/login')}>Admin console</button>
-              <button className="cv-footer-link" onClick={() => navigate('/results')}>Public results</button>
-              <button className="cv-footer-link" onClick={() => navigate('/signup')}>Create account</button>
-            </div>
-            <div className="cv-footer-col">
-              <h3 className="cv-footer-col-title">Trust</h3>
-              <button className="cv-footer-link" onClick={() => scrollTo('security')}>Security</button>
-              <button className="cv-footer-link" onClick={() => navigate('/privacy')}>Privacy</button>
-              <button className="cv-footer-link" onClick={() => navigate('/terms')}>Terms</button>
-              <a className="cv-footer-link" href="mailto:contact@campusvote.edu">Contact</a>
-            </div>
-          </nav>
-        </div>
-
-        <div className="cv-footer-bottom">
-          <p>&copy; {new Date().getFullYear()} CampusVote. Built for democratic campuses.</p>
-          <p className="cv-footer-bottom-note">contact@campusvote.edu</p>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   )
 }

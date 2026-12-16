@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, BarChart3, ShieldCheck, CheckCircle2 } from 'lucide-react'
 import { getElections } from '../api/elections.js'
 import { getResults } from '../api/results.js'
+import PublicFooter from './PublicFooter.jsx'
 
 const STATUS_LABEL = {
   upcoming: 'Upcoming',
@@ -306,6 +307,7 @@ export default function PublicResults() {
       )}
       </div>
       </main>
+      <PublicFooter />
     </section>
   )
 }
