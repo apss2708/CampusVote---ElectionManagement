@@ -25,7 +25,7 @@ The repo already contains everything the platforms need:
 | `render.yaml` (repo root) | Render Blueprint — Render only scans the repo root |
 | `frontend/vercel.json` | Vercel config (Vite framework, SPA rewrites, asset caching) |
 | `frontend/package-lock.json` | Lockfile so Vercel's `npm ci` works |
-| `backend/src/db/seed.js` | Idempotent demo-data seeder (`npm run db:seed`) |
+| `backend/src/db/seed.js` | Idempotent baseline-data seeder (`npm run db:seed`) |
 
 **You do not need to touch the database schema.** On first boot the backend
 creates every table (`sequelize.sync()`), then bootstraps the `admin` user.
@@ -61,7 +61,7 @@ deploys, and verifies the live site end to end.
    ```
 4. **Copy that whole string** and paste it to the assistant.
 
-> The assistant will run the schema + demo seed against this database before
+> The assistant will run the schema + baseline seed against this database before
 > the first deploy, so you never have to run SQL yourself.
 
 ## Step 2 — MongoDB Atlas (free M0)
@@ -122,7 +122,7 @@ deploys, and verifies the live site end to end.
 6. Copy your service URL, e.g. `https://campusvote-backend.onrender.com`,
    and paste it to the assistant.
 
-### Seed the demo data (Render shell)
+### Seed the baseline data (Render shell)
 
 Once the service is **Live**:
 
@@ -203,7 +203,7 @@ equivalents.
 - **Render spins down** after 15 minutes with no traffic. The first request
   after idle takes 20–40 s (cold start); subsequent requests are fast.
 - **Neon** free tier: 0.5 GB storage, 190 compute hours/month — far more
-  than a demo needs.
+  than this deployment needs.
 - **Atlas M0**: 512 MB storage. **Upstash free**: 10,000 commands/day.
 - **Vercel**: 100 GB bandwidth/month on Hobby.
 - Total: **$0/month** on all five services.
@@ -241,4 +241,4 @@ everything else works over REST.
 | Kafka, MQTT (Mosquitto) | No free tier; app degrades gracefully without them |
 | Hyperledger Fabric | Already removed from the codebase |
 | Python ML fraud proxy | No free hosting; alerts fall back to rule-based checks |
-| Prometheus / Grafana | Not needed for a demo deployment |
+| Prometheus / Grafana | Not needed for this deployment |

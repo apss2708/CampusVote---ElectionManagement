@@ -230,7 +230,7 @@ export default function StudentManagement() {
           <input
             ref={importFileRef}
             type="file"
-            accept=".xlsx,.xls"
+            accept=".xlsx,.xls,.csv"
             onChange={onImportFileSelected}
             style={{ display: 'none' }}
           />
@@ -244,7 +244,7 @@ export default function StudentManagement() {
               style={{ marginRight: '8px' }}
               className={importing ? 'animate-spin' : ''}
             />
-            {importing ? 'Importing Excel...' : 'Import Excel Database'}
+            {importing ? 'Importing…' : 'Import student list'}
           </button>
           <button 
             className="button button--ghost" 
@@ -280,7 +280,7 @@ export default function StudentManagement() {
               <span>{error}</span>
             ) : (
               <span>
-                Excel import complete. Imported {importSummary.imported || 0} records; skipped {importSummary.skipped || 0} invalid rows.
+                Import complete. Imported {importSummary.imported || 0} records; skipped {importSummary.skipped || 0} invalid rows.
               </span>
             )}
           </div>
