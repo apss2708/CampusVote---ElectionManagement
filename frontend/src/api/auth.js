@@ -59,22 +59,8 @@ export async function adminLogin(credentials) {
 }
 
 /**
- * Check that the current token is still valid.
- */
-export async function verifyToken() {
-  return api.get('/api/v1/auth/verify');
-}
-
-/**
  * Log out — revoke token on server, then clear local storage.
  */
-/**
- * Change the signed-in user's password (voter or admin).
- */
-export async function changePassword(currentPassword, newPassword) {
-  return api.post('/api/v1/auth/change-password', { currentPassword, newPassword });
-}
-
 export async function logout() {
   try {
     await api.post('/api/v1/auth/logout');
@@ -90,6 +76,13 @@ export async function logout() {
   }
 }
 
+/**
+ * Change the signed-in user's password (voter or admin).
+ */
+export async function changePassword(currentPassword, newPassword) {
+  return api.post('/api/v1/auth/change-password', { currentPassword, newPassword });
+}
+
 export function getStoredVoter() {
   try { return JSON.parse(localStorage.getItem('voter_info')); } catch { return null; }
 }
@@ -98,10 +91,6 @@ export function getStoredAdmin() {
   try { return JSON.parse(localStorage.getItem('admin_info')); } catch { return null; }
 }
 
-export function getAuthType() {
-  return localStorage.getItem('auth_type') || null;
-}
-
 export function isAdminSession() {
-  return getAuthType() === 'admin' && !!getStoredAdmin();
+  return (localStorage.getItem('auth_type') || null) === 'admin' && !!getStoredAdmin();
 }

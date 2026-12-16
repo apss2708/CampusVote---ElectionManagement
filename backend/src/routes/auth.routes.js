@@ -432,19 +432,6 @@ router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErr
 });
 
 /**
- * POST /api/v1/auth/aadhaar-verify
- * Demo identity verification endpoint
- */
-router.post('/aadhaar-verify', async (req, res) => {
-    const { aadharNumber } = req.body || {};
-    const raw = (aadharNumber || '').replace(/\s/g, '');
-    if (!/^\d{12}$/.test(raw)) {
-        return res.status(400).json({ success: false, error: 'Invalid Aadhaar number format' });
-    }
-    return res.json({ success: true, verified: true, message: 'Aadhaar verified (demo mode)' });
-});
-
-/**
  * GET /api/v1/auth/verify
  * Verify JWT token validity
  */

@@ -17,24 +17,10 @@ export function getElections(params = {}) {
 }
 
 /**
- * Get a single election by ID.
- */
-export function getElection(id) {
-  return api.get(`/api/v1/elections/${id}`);
-}
-
-/**
  * Create a new election (admin only - requires admin JWT).
  */
 export function createElection(data) {
   return api.post('/api/v1/elections', data);
-}
-
-/**
- * Update election details (admin only).
- */
-export function updateElection(id, data) {
-  return api.put(`/api/v1/elections/${id}`, data);
 }
 
 /**
@@ -54,13 +40,6 @@ export function approveElectionStatusProposal(electionId, proposalId) {
 
 export function getElectionStatusProposals(electionId) {
   return api.get(`/api/v1/elections/${electionId}/status/proposals`);
-}
-
-/**
- * Delete an election (admin only, upcoming only).
- */
-export function deleteElection(id) {
-  return api.delete(`/api/v1/elections/${id}`);
 }
 
 /**

@@ -17,20 +17,6 @@ export function getAuditLogs(params = {}) {
 }
 
 /**
- * Get detailed results for an election.
- */
-export function getElectionResults(electionId) {
-  return api.get(`/api/v1/results/${electionId}`);
-}
-
-/**
- * Get dashboard statistics summary.
- */
-export function getDashboardStats() {
-  return api.get('/api/v1/elections?limit=10&offset=0');
-}
-
-/**
  * Submit a candidate application (POST to /api/v1/candidates).
  * Used by CandidatePortal for self-registration.
  * @param {{ electionId, fullName, partyName, districtId, manifesto, email, phone, studentId, cgpa, year }} data
@@ -50,14 +36,6 @@ export function submitCandidateApplication(data) {
     partySymbol: data.year || '',
     districtId: data.districtId || null,
   });
-}
-
-/**
- * Get all candidates for an election (for status tracking).
- */
-export function getCandidatesByElection(electionId) {
-  const qs = new URLSearchParams({ electionId }).toString();
-  return api.get(`/api/v1/candidates?${qs}`);
 }
 
 /**
