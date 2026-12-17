@@ -1,4 +1,4 @@
-import { api } from './client.js';
+import { api, toQuery } from './client.js';
 
 /**
  * Get the currently active election (with its candidates).
@@ -12,8 +12,8 @@ export function getCurrentElection() {
  * @param {{ status?, type?, limit?, offset? }} params
  */
 export function getElections(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  return api.get(`/api/v1/elections${qs ? '?' + qs : ''}`);
+  const qs = toQuery(params);
+  return api.get(`/api/v1/elections${qs}`);
 }
 
 /**
@@ -46,8 +46,8 @@ export function getElectionStatusProposals(electionId) {
  * Get candidates for a given election.
  */
 export function getCandidates(electionId, params = {}) {
-  const qs = new URLSearchParams({ electionId, ...params }).toString();
-  return api.get(`/api/v1/candidates?${qs}`);
+  const qs = toQuery({ electionId, ...params });
+  return api.get(`/api/v1/candidates${qs}`);
 }
 
 /**

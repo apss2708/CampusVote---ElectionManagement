@@ -1,19 +1,19 @@
-import { api } from './client.js';
+import { api, toQuery } from './client.js';
 
 /**
  * Get paginated voter list (admin only).
  */
 export function getVoters(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  return api.get(`/api/v1/voters${qs ? '?' + qs : ''}`);
+  const qs = toQuery(params);
+  return api.get(`/api/v1/voters${qs}`);
 }
 
 /**
  * Get audit logs from MongoDB (admin only).
  */
 export function getAuditLogs(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  return api.get(`/api/v1/audit${qs ? '?' + qs : ''}`);
+  const qs = toQuery(params);
+  return api.get(`/api/v1/audit${qs}`);
 }
 
 /**
@@ -43,8 +43,8 @@ export function submitCandidateApplication(data) {
  * Returns registered voters + unregistered students summary.
  */
 export function getRegistrations(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  return api.get(`/api/v1/auth/registrations${qs ? '?' + qs : ''}`);
+  const qs = toQuery(params);
+  return api.get(`/api/v1/auth/registrations${qs}`);
 }
 
 /**

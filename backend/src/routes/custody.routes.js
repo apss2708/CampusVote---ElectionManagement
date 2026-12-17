@@ -7,6 +7,10 @@ const { csrfProtection } = require('../middleware/csrf.middleware.js');
 
 const router = express.Router();
 
+// custody_events.booth_id / terminal_id are UUID columns. A free-text value
+// makes Postgres raise a cast error, which was surfacing as a 500.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const ALLOWED_CUSTODY_EVENTS = new Set([
     'DEVICE_HANDOVER',
     'DEVICE_SEAL_APPLIED',
@@ -42,6 +46,26 @@ router.get('/events', authenticate, authorize('admin', 'auditor'), async (req, r
             from,
             to,
         } = req.query;
+
+        const badUuid = ['electionId', 'boothId', 'terminalId'].filter(
+            (key) => req.query[key] && !UUID_RE.test(String(req.query[key]))
+        );
+        if (badUuid.length) {
+            return res.status(400).json({
+                success: false,
+                error: `${badUuid.join(', ')} must be a UUID`,
+            });
+        }
+
+        const badDate = ['from', 'to'].filter(
+            (key) => req.query[key] && Number.isNaN(Date.parse(String(req.query[key])))
+        );
+        if (badDate.length) {
+            return res.status(400).json({
+                success: false,
+                error: `${badDate.join(', ')} must be a valid date`,
+            });
+        }
 
         const where = {};
         if (electionId) where.election_id = electionId;

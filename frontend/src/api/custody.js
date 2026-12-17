@@ -1,8 +1,8 @@
-import { api } from './client.js';
+import { api, toQuery } from './client.js';
 
 export function getCustodyEvents(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  return api.get(`/api/v1/custody/events${qs ? `?${qs}` : ''}`);
+  const qs = toQuery(params);
+  return api.get(`/api/v1/custody/events${qs}`);
 }
 
 export function createCustodyEvent(payload) {

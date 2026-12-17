@@ -238,6 +238,24 @@ function WorkspaceShell() {
 }
 
 export default function App() {
+  const navigate = useNavigate()
+
+  // The workspace is rendered from localStorage, so an expired or rotated
+  // token still looks like a healthy session until an API call fails. When
+  // the client detects that, it clears the session and announces it here so
+  // the user is returned to sign-in instead of a workspace where every
+  // button fails.
+  useEffect(() => {
+    const onSessionExpired = (event) => {
+      if (window.location.pathname.startsWith('/login')) return
+      const role = event?.detail?.role
+      const query = role ? `?reason=expired&role=${encodeURIComponent(role)}` : '?reason=expired'
+      navigate(`/login${query}`, { replace: true })
+    }
+    window.addEventListener('cv:session-expired', onSessionExpired)
+    return () => window.removeEventListener('cv:session-expired', onSessionExpired)
+  }, [navigate])
+
   return (
     <div className="cv-app-shell">
       <ToastProvider>

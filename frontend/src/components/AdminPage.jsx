@@ -101,7 +101,7 @@ export default function AdminPage() {
   const [fieldOps, setFieldOps] = useState({
     electionId: '',
     boothId: '',
-    terminalId: 'TERM-WEB-001',
+    terminalId: '',
     sessionId: '',
     voterId: '',
     biometricTemplateHash: '',
@@ -1439,7 +1439,7 @@ export default function AdminPage() {
                     className="field-input"
                     value={fieldOps.terminalId}
                     onChange={(e) => updateFieldOps({ terminalId: e.target.value })}
-                    placeholder="TERM-WEB-001"
+                    placeholder="Terminal UUID (optional)"
                   />
                 </label>
                 <label>

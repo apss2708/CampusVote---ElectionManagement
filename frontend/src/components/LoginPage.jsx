@@ -37,6 +37,15 @@ export default function LoginPage() {
     if (method && ['aadhaar', 'email'].includes(method)) {
       setVoterMethod(method)
     }
+    // Sent here when the API reports the stored session is no longer usable
+    // (expired, revoked, or signed with a rotated secret).
+    if (params.get('reason') === 'expired') {
+      setStatus({ info: 'Your session expired. Please sign in again to continue.' })
+      // Open on the tab that was signed in, so a returning officer is not
+      // dropped in front of the voter form.
+      const role = params.get('role')
+      if (role === 'admin' || role === 'voter') setActiveTab(role)
+    }
   }, [location])
 
   // Auto-fill demo credentials

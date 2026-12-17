@@ -27,6 +27,30 @@ export function clearToken() {
   localStorage.removeItem('csrf_token');
 }
 
+/**
+ * 401 codes that mean the stored session itself is no longer usable — the
+ * token expired, was revoked, was signed with a rotated secret, or is missing
+ * entirely. These are distinct from a per-call rejection (a wrong password, an
+ * unknown receipt, a failed biometric match), which must never sign the user
+ * out.
+ */
+const DEAD_SESSION_CODES = new Set([
+  'TOKEN_EXPIRED',
+  'TOKEN_REVOKED',
+  'INVALID_TOKEN',
+  'MISSING_TOKEN',
+]);
+
+function endDeadSession() {
+  // Capture who was signed in before the credentials are dropped, so the
+  // login page can open on the right tab instead of defaulting to voter.
+  const role = localStorage.getItem('auth_type');
+  clearToken();
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('cv:session-expired', { detail: { role } }));
+  }
+}
+
 async function request(path, options = {}) {
   const token = getToken();
   const csrfToken = getCsrfToken();
@@ -52,6 +76,15 @@ async function request(path, options = {}) {
     error.error = data.error;
     error.message = data.message || error.message;
     error.data = data;
+
+    // The workspace renders from localStorage, so a dead token still shows a
+    // fully logged-in UI where every action fails. Detect that here once and
+    // hand control back to the app so the user is returned to sign-in instead
+    // of clicking buttons that can never succeed.
+    if (res.status === 401 && token && DEAD_SESSION_CODES.has(data.code)) {
+      endDeadSession();
+    }
+
     throw error;
   }
 
@@ -64,3 +97,23 @@ export const api = {
   put:    (path, body, options)   => request(path, { ...options, method: 'PUT',   body: JSON.stringify(body) }),
   delete: (path, options)         => request(path, { ...options, method: 'DELETE' }),
 };
+
+/**
+ * Build a query string, omitting values that were never set.
+ *
+ * Handing `undefined` to URLSearchParams produces the literal text
+ * "undefined", so optional filters reached the server as
+ * `startDate=undefined` and blew up date parsing with a 500.
+ *
+ * @param {Record<string, unknown>} params
+ * @returns {string} '' when nothing is set, otherwise '?a=1&b=2'
+ */
+export function toQuery(params = {}) {
+  const clean = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue;
+    clean[key] = value;
+  }
+  const qs = new URLSearchParams(clean).toString();
+  return qs ? `?${qs}` : '';
+}
