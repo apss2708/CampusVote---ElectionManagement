@@ -66,10 +66,8 @@
 
 > **Note:** Using **Chart.js** (not D3.js) for standard visualizations
 
-**Applications:**
-- `voter-ui/` - 7-step voting interface (top-level folder)
-- `observer-dashboard/` - Real-time monitoring (top-level folder)
-- `admin-portal/` - Election management (top-level folder)
+**Applications:** voter ballot, observer desk, and Returning Officer
+workspace all run from the single `frontend/` app (routes under `/app/*`).
 
 ---
 

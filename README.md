@@ -119,13 +119,8 @@ Students `STU0001`–`STU0100` are preloaded on the roll.
 backend/         Node.js + Express API, Sequelize models, seed script
 frontend/        React + Vite app (public pages, admin, voter, observer)
 scripts/         Setup and simulation helpers
-docs/            Design specifications (architecture, API, security, ML)
+docs/            Design specifications (architecture, API, security)
 tests/           Test suite
-
-Prototype modules — present in the repo, not required to run or deploy:
-blockchain/      Fabric ledger adapter
-iot-terminal/    ESP32 voting terminal firmware
-ml-service/      Python fraud-detection service
 ```
 
 ---
@@ -152,16 +147,12 @@ Facts about the running system, not aspirational ones:
 
 - **[Deployment guide](DEPLOYMENT.md)** — free-tier stack (Vercel, Render,
   Neon, MongoDB Atlas, Upstash)
-- **[Runbook](RUNBOOK.md)** — operating procedures
 - **[System architecture](docs/architecture/LIFECYCLE_AND_ROLES.md)** ·
   **[Data model](docs/architecture/DATA_MODEL.md)** ·
   **[API contracts](docs/architecture/API_CONTRACTS.md)** ·
   **[OpenAPI spec](docs/api/openapi.yaml)**
 - **[Threat model](docs/security/THREAT_MODEL.md)** ·
   **[Tech stack](tech_stack.md)**
-- Prototype specs: [blockchain](blockchain/README.md) ·
-  [IoT firmware](iot-terminal/README.md) ·
-  [ML service](ml-service/README.md)
 
 ---
 
@@ -171,10 +162,6 @@ Working and verified end to end: election creation and status flow, voter
 roll import, candidate applications, ballot casting with double-vote
 rejection, receipt verification, public results, audit logging, administrator
 management, and dead-session recovery.
-
-The blockchain, IoT, and ML directories are prototypes. They are not wired
-into the deployment path — results and fraud monitoring degrade gracefully to
-the database and WebSocket alerts when they are absent.
 
 ---
 

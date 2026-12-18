@@ -1,7 +1,7 @@
 {
-  "name": "election-management-system",
+  "name": "campusvote",
   "version": "1.0.0",
-  "description": "Blockchain-based, IoT-enabled secure election management system",
+  "description": "Election management system for universities and student organizations",
   "private": true,
   "workspaces": [
     "backend",
@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
-    "dev": "docker-compose up",
+    "dev": "npx concurrently \"cd backend && npm run dev\" \"cd frontend && npm run dev\"",
     "dev:backend": "cd backend && npm run dev",
     "dev:frontend": "cd frontend && npm run dev",
     "build": "npm run build:backend && npm run build:frontends",
@@ -24,30 +24,21 @@
     "lint": "npm run lint:backend && npm run lint:frontend",
     "lint:backend": "cd backend && npm run lint",
     "lint:frontend": "npm --prefix frontend run lint --if-present",
-    "fabric:start": "cd blockchain && ./scripts/startNetwork.sh",
-    "fabric:stop": "cd blockchain && ./scripts/stopNetwork.sh",
-    "fabric:deploy": "cd blockchain && ./scripts/deployChaincode.sh",
     "db:migrate": "cd backend && npm run db:migrate",
     "db:seed": "cd backend && npm run db:seed",
-    "docker:build": "docker-compose build",
-    "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down",
-    "docker:logs": "docker-compose logs -f",
     "clean": "rm -rf node_modules backend/node_modules frontend/node_modules dist build"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/navyaaasingh/ElectionManagement"
+    "url": "https://github.com/apss2708/CampusVote---ElectionManagement.git"
   },
   "keywords": [
-    "blockchain",
-    "hyperledger-fabric",
     "election",
     "voting",
-    "iot",
-    "biometric",
-    "security",
-    "transparency"
+    "university",
+    "student-elections",
+    "react",
+    "nodejs"
   ],
   "author": "Election Management Team",
   "license": "MIT",
