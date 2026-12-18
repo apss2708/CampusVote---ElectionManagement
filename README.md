@@ -1,12 +1,16 @@
 # CampusVote — ElectionOS
 
+![Node >=20](https://img.shields.io/badge/Node-%3E%3D20-339933?logo=node.js&logoColor=white)
+![React + Vite](https://img.shields.io/badge/React-%2B%20Vite-61DAFB?logo=react&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![License](https://img.shields.io/badge/license-all--rights--reserved-lightgrey)
+
 A complete election management system for universities and student
 organizations: import a student roll, define departments and candidates, open
 the polls, cast ballots, publish results, and keep an append-only record of
 every privileged action.
 
-Runs end to end on a free hosting stack — see
-[DEPLOYMENT.md](DEPLOYMENT.md).
+Runs end to end on a free hosting stack — see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 
@@ -28,31 +32,57 @@ Runs end to end on a free hosting stack — see
 - Every ballot returns a 64-character receipt that can be checked in the
   public verification portal — the check confirms the ballot was recorded and
   never returns the choice
+- Multi-language ballot (English, Hindi, Tamil, Bengali, Telugu, Marathi)
+  with voice guidance
 
-**Administration**
+**Administration** (Returning Officer workspace)
 - Voter roll import from Excel or CSV, with bulk validation
 - Candidate applications with approve/reject, plus direct candidate entry
   (position, manifesto, district)
-- Student management, registration review, and audit log viewers
-- Role-scoped accounts: `SUPER_ADMIN` can create further administrators with
-  `ELECTION_OFFICER` or `SUPER_ADMIN` roles
+- Student management, registration review, and audit log viewers with CSV export
+- Election simulation and turnout monitoring from the dashboard
+- Role-scoped accounts: a `SUPER_ADMIN` can create further administrators
+  with `ELECTION_OFFICER` or `SUPER_ADMIN` roles
+- Expired sessions are detected and returned to sign-in automatically — a
+  dead token never leaves a logged-in-looking workspace with failing buttons
 
 **Operations**
 - Observer desk over WebSocket: turnout, terminal health, alerts
-- Multi-language voter interface (English, Hindi, Tamil, Bengali, Telugu,
-  Marathi) with voice guidance
+- Booth sessions, custody chain, and eligibility policies in Field ops
 - Append-only audit log of privileged actions
+
+---
+
+## Routes
+
+| Path | Who | What |
+|------|-----|------|
+| `/` | anyone | Landing page |
+| `/results` | anyone | Public election results |
+| `/verify` | anyone | Receipt verification portal |
+| `/about`, `/privacy`, `/terms` | anyone | Policy pages |
+| `/login`, `/signup` | anyone | Sign in / register |
+| `/app/voter` | voter | Ballot |
+| `/app/candidate` | student | Candidate application |
+| `/app/observer` | observer | Live monitoring |
+| `/app/dashboard` | admin | Returning Officer workspace |
+| `/app/students` | admin | Student roll management |
+| `/app/settings` | signed-in | Account settings |
 
 ---
 
 ## Quick start (local)
 
-```bash
-# Backend — expects Postgres (or set USE_SQLITE=true for a file DB)
-cd backend && npm install && npm run db:seed && npm start
+Prerequisites: Node ≥ 20 and a PostgreSQL database (or set
+`USE_SQLITE=true` in `backend/.env` for a file-backed database).
 
-# Frontend
-cd frontend && npm install && npm run dev
+```bash
+# Backend — port 3000
+cd backend && cp .env.example .env   # set DATABASE_URL / JWT_SECRET, then:
+npm install && npm run db:seed && npm start
+
+# Frontend — port 3002 (second terminal)
+cd ../frontend && npm install && npm run dev
 ```
 
 Seed output ends with the credentials below. The seeder is idempotent.
@@ -90,6 +120,7 @@ backend/         Node.js + Express API, Sequelize models, seed script
 frontend/        React + Vite app (public pages, admin, voter, observer)
 scripts/         Setup and simulation helpers
 docs/            Design specifications (architecture, API, security, ML)
+tests/           Test suite
 
 Prototype modules — present in the repo, not required to run or deploy:
 blockchain/      Fabric ledger adapter
@@ -138,8 +169,8 @@ Facts about the running system, not aspirational ones:
 
 Working and verified end to end: election creation and status flow, voter
 roll import, candidate applications, ballot casting with double-vote
-rejection, receipt verification, public results, audit logging, and
-administrator management.
+rejection, receipt verification, public results, audit logging, administrator
+management, and dead-session recovery.
 
 The blockchain, IoT, and ML directories are prototypes. They are not wired
 into the deployment path — results and fraud monitoring degrade gracefully to
