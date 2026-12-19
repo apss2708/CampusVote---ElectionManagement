@@ -26,12 +26,13 @@ let sequelizeOptions = {
     },
 };
 
-// Neon and other cloud Postgres providers require SSL
+// Neon and other cloud Postgres providers require SSL. NOTE: `require: true`
+// inside the ssl object breaks pg when combined with a connection URL, and
+// options.url is ignored when the constructor args are undefined — so the
+// URI is passed as the first constructor argument further below.
 if (DATABASE_URL) {
-    sequelizeOptions.url = DATABASE_URL;
     sequelizeOptions.dialectOptions = {
         ssl: {
-            require: true,
             rejectUnauthorized: false,
         },
     };
@@ -60,12 +61,14 @@ if (useSqlite) {
     };
 }
 
-const sequelize = new Sequelize(
-    DATABASE_URL ? undefined : (process.env.POSTGRES_DB || 'election_db'),
-    DATABASE_URL ? undefined : (process.env.POSTGRES_USER || 'election_admin'),
-    DATABASE_URL ? undefined : (process.env.POSTGRES_PASSWORD || 'changeme_secure_password'),
-    sequelizeOptions
-);
+const sequelize = DATABASE_URL && !useSqlite
+    ? new Sequelize(DATABASE_URL, sequelizeOptions)
+    : new Sequelize(
+        process.env.POSTGRES_DB || 'election_db',
+        process.env.POSTGRES_USER || 'election_admin',
+        process.env.POSTGRES_PASSWORD || 'changeme_secure_password',
+        sequelizeOptions
+    );
 
 const postgresEnabled = !useSqlite;
 
