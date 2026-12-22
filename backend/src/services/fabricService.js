@@ -4,7 +4,9 @@
 const fsPromises = require('fs/promises');
 const fs = require('fs');
 const path = require('path');
-const CircuitBreaker = require('opossum');
+// opossum is required lazily in getBreaker(): it is only needed when the
+// opt-in Fabric integration is enabled, and a clean install must not fail
+// to boot (or test) because an optional ledger dependency is absent.
 const { redisClient } = require('../db/index.js');
 const logger = require('../utils/logger.js');
 const {
@@ -136,6 +138,7 @@ class FabricService {
     }
 
     getBreaker(actionName) {
+        const CircuitBreaker = require('opossum');
         if (this.breakers.has(actionName)) {
             return this.breakers.get(actionName);
         }
