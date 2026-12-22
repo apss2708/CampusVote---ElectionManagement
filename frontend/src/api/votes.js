@@ -3,10 +3,8 @@ import { api } from './client.js';
 /**
  * Cast a vote.
  * @param {{
- *   voterId, electionId, candidateId,
- *   district, biometricHash, terminalId,
- *   zkpCommitment?, encryptedVote?
- * }} payload
+ *   electionId, candidateId, district, terminalId, nonce?, timestamp?
+ * }} payload — voter identity comes from the auth token, never the body
  */
 export function castVote(payload) {
   return api.post('/api/v1/votes/cast', payload);
@@ -27,7 +25,7 @@ export function verifyReceipt(receiptId) {
 }
 
 /**
- * Get election results (from blockchain + DB).
+ * Get election results (ledger when enabled, database tally otherwise).
  */
 export function getResults(electionId) {
   return api.get(`/api/v1/votes/results/${electionId}`);

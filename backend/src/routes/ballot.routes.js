@@ -251,7 +251,6 @@ router.post('/consume', authenticate, async (req, res) => {
                 tokenId: ballotToken.token_id,
                 voteId: voteResult.voteId,
                 receipt: voteResult.receipt,
-                blockchainTxId: voteResult.blockchainTxId,
             },
         });
     } catch (error) {

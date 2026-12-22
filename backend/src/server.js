@@ -116,10 +116,6 @@ app.use('/api/v1/custody', custodyRoutes);
 app.use('/api/v1/eligibility', eligibilityRoutes);
 app.use('/api/v1/supervisor', supervisorRoutes);
 
-// Mock blockchain route for Verification Portal demo
-const blockchainMockRoutes = require('./routes/blockchain.mock.routes.js');
-app.use('/api/blockchain', blockchainMockRoutes);
-
 // API root endpoint
 app.get('/api/v1', (req, res) => {
     res.json({

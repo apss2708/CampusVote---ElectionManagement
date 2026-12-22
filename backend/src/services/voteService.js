@@ -5,7 +5,6 @@
 
 const { Voter, Election, Candidate, Participation, Ballot, VoteNonce, VoteSagaStatus } = require('../models/index.js');
 const fabricService = require('./fabricService.js');
-const zkpService = require('./zkpService.js');
 const eligibilityService = require('./eligibilityService.js');
 const logger = require('../utils/logger.js');
 const AuditLog = require('../models/auditLog.model.js');
@@ -48,7 +47,6 @@ class VoteService {
         let terminalRef = null;
 
         try {
-            const requiresZkp = isTruthy(process.env.ENFORCE_ZKP_VERIFICATION, process.env.NODE_ENV === 'production');
             const enforceReplayProtection = isTruthy(process.env.ENFORCE_VOTE_REPLAY_PROTECTION, true);
             const allowedSkewMs = Number(process.env.VOTE_TIMESTAMP_WINDOW_MS || 5 * 60 * 1000);
             const nowMs = Date.now();
@@ -109,21 +107,11 @@ class VoteService {
                 throw new Error('Invalid candidate for this election');
             }
 
-            // 3. Verify ZKP commitment (enforceable via env)
-            if (requiresZkp && (!zkpCommitment || !encryptedVote)) {
-                throw new Error('ZKP commitment and encrypted vote are required');
-            }
-            if (zkpCommitment && encryptedVote) {
-                try {
-                    const zkpValid = await zkpService.verifyCommitment(zkpCommitment, encryptedVote);
-                    if (!zkpValid) throw new Error('Invalid ZKP commitment');
-                } catch (zkpErr) {
-                    if (requiresZkp) {
-                        throw zkpErr;
-                    }
-                    logger.warn('ZKP verification skipped (non-fatal in relaxed mode):', { error: zkpErr.message });
-                }
-            }
+            // 3. No ZKP verification: the previous implementation was a
+            // SHA-256 commitment comparison, not a zero-knowledge proof, and
+            // requiring it in production made every real vote fail (the
+            // frontend never sent a commitment). Commitment/encryptedVote
+            // fields are accepted for compatibility and ignored.
 
             let receiptToken = null;
             let receiptHash = null;
@@ -232,6 +220,7 @@ class VoteService {
                 receiptToken = crypto.randomBytes(32).toString('hex');
                 receiptHash = crypto.createHash('sha256').update(receiptToken).digest('hex');
 
+                if (fabricService.isEnabled()) {
                 try {
                     const blockchainTx = await fabricService.submitVote({
                         voteId,
@@ -260,6 +249,7 @@ class VoteService {
                         last_error: `BLOCKCHAIN_DEFERRED:${fabricErr.message}`,
                         state_updated_at: new Date(),
                     }, { transaction: tx });
+                }
                 }
 
                 const ballot = await Ballot.create({
@@ -301,7 +291,9 @@ class VoteService {
                 }
             });
 
-            // 5. Post-commit blockchain consistency check (best-effort)
+            // 5. Post-commit blockchain consistency check (best-effort, only
+            // when the ledger integration is explicitly enabled)
+            if (fabricService.isEnabled()) {
             try {
                 const chainStatusAfter = await fabricService.checkVoterStatus(voterId, electionId);
                 if (chainStatusAfter && !(chainStatusAfter.hasVoted || chainStatusAfter.voted)) {
@@ -310,15 +302,14 @@ class VoteService {
             } catch (error) {
                 logger.warn('Blockchain post-check unavailable:', { error: error.message });
             }
+            }
 
             // 6. Generate receipt (token is shown to the voter only here)
             const receipt = this.generateReceipt({
                 voteId,
                 electionId,
                 timestamp: requestTs,
-                blockchainTxId,
                 verificationHash: receiptToken,
-                zkpCommitment
             });
 
             // 7. Async: fire telemetry + broadcast (non-fatal)
@@ -402,7 +393,6 @@ class VoteService {
                 success: true,
                 voteId,
                 receipt,
-                blockchainTxId
             };
 
         } catch (error) {
@@ -530,7 +520,7 @@ class VoteService {
                 }
 
                 const result = await this.castVote(vote);
-                results.success.push({ voteId: vote.voteId, blockchainTxId: result.blockchainTxId });
+                results.success.push({ voteId: vote.voteId });
 
             } catch (error) {
                 results.failed.push({ voteId: vote.voteId, reason: error.message });
@@ -544,7 +534,7 @@ class VoteService {
      * Generate vote receipt
      */
     generateReceipt(voteInfo) {
-        const { voteId, electionId, timestamp, blockchainTxId, verificationHash, zkpCommitment } = voteInfo;
+        const { voteId, electionId, timestamp, verificationHash } = voteInfo;
 
         const receiptId = verificationHash
             ? verificationHash.toUpperCase()
@@ -556,9 +546,7 @@ class VoteService {
             voteId,
             electionId,
             timestamp,
-            blockchainTxId,
-            zkpCommitment,
-            qrCode: `RECEIPT|${receiptId}|${voteId}|${electionId}|${timestamp}|${blockchainTxId}`
+            qrCode: `RECEIPT|${receiptId}|${voteId}|${electionId}|${timestamp}`
         };
     }
 

@@ -1,4 +1,6 @@
-const { Gateway, Wallets } = require('fabric-network');
+// fabric-network is required lazily inside connect() so the server
+// boots (and votes/tally via the database) without the optional
+// Hyperledger Fabric SDK installed or configured.
 const fsPromises = require('fs/promises');
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +14,16 @@ const {
 
 
 class FabricService {
+    /**
+     * The ledger integration is OPT-IN. Unless FABRIC_ENABLED=true is set
+     * explicitly, every ledger call fails fast with a clear error and all
+     * callers fall back to the database tally — no fabricated tx ids, no
+     * multi-second connection attempts inside the vote transaction.
+     */
+    isEnabled() {
+        return ['1', 'true', 'yes', 'on'].includes(String(process.env.FABRIC_ENABLED || '').toLowerCase());
+    }
+
     constructor() {
         this.gateway = null;
         this.wallet = null;
@@ -148,6 +160,9 @@ class FabricService {
     }
 
     async withCircuit(actionName, fn, options = {}) {
+        if (!this.isEnabled()) {
+            throw new Error('Fabric ledger integration disabled (FABRIC_ENABLED is not set)');
+        }
         const start = Date.now();
         const breaker = this.getBreaker(actionName);
         const staleKey = options.staleKey || null;
@@ -201,6 +216,7 @@ class FabricService {
             const connectionProfile = JSON.parse(await fsPromises.readFile(ccpPath, 'utf8'));
 
             // Create wallet
+            const { Gateway, Wallets } = require('fabric-network');
             this.wallet = await Wallets.newFileSystemWallet(walletPath);
 
             // Check if user exists in wallet

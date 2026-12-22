@@ -221,6 +221,10 @@ describe('Vote Casting API', () => {
             castVoteId = response.body.voteId;
             castReceiptId = response.body.receipt?.receiptId;
             expect(castReceiptId).toMatch(/^[A-F0-9]{64}$/);
+            // No fabricated ledger/ZKP claims in the cast response.
+            expect(response.body.blockchainTxId).toBeUndefined();
+            expect(response.body.receipt.zkpCommitment).toBeUndefined();
+            expect(response.body.receipt.blockchainTxId).toBeUndefined();
         }, 30000);
 
         it('should prevent double voting', async () => {
@@ -310,6 +314,16 @@ describe('Vote Casting API', () => {
 
             expect(response.status).toBe(200);
         });
+    });
+});
+
+describe('Mock blockchain route (removed)', () => {
+    it('POST /api/blockchain/query is no longer mounted', async () => {
+        const response = await request(app)
+            .post('/api/blockchain/query')
+            .send({ fcn: 'ReadVote', args: ['x'] });
+
+        expect(response.status).toBe(404);
     });
 });
 

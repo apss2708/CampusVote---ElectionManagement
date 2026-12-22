@@ -129,7 +129,6 @@ router.post('/cast', authenticate, authorize('voter'), voteLimiter, validateVote
             message: 'Vote cast successfully',
             voteId: result.voteId,
             receipt: result.receipt,
-            blockchainTxId: result.blockchainTxId
         });
 
     } catch (error) {
@@ -278,7 +277,7 @@ router.get('/results/:electionId', resultsLimiter, async (req, res) => {
 
 /**
  * GET /api/v1/votes/verify/:receiptId
- * Verify a vote receipt against the blockchain
+ * Verify a vote receipt against the stored ballot record
  */
 router.get('/verify/:receiptId', verifyLimiter, async (req, res) => {
     try {
@@ -290,7 +289,7 @@ router.get('/verify/:receiptId', verifyLimiter, async (req, res) => {
             return res.status(404).json({
                 success: false,
                 verified: false,
-                error: result.error || 'Receipt not found on blockchain.',
+                error: result.error || 'Receipt not found.',
             });
         }
 

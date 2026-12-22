@@ -443,7 +443,6 @@ export default function VoterUI() {
             receipt: {
               ...receipt,
               receiptId: receipt.receiptId || consumeData.voteId || `TOKEN-${consumeData.tokenId || Date.now()}`,
-              blockchainTxId: consumeData.blockchainTxId || receipt.blockchainTxId,
               tokenId: consumeData.tokenId || null,
             },
           }))
