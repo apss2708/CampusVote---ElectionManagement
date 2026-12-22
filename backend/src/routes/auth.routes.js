@@ -10,6 +10,7 @@ const { makeCsrfToken, csrfProtection } = require('../middleware/csrf.middleware
 const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../modules/rbac/permissionMap.js');
 const logger = require('../utils/logger.js');
 const { hashAadhaar, normalizeAadhaar } = require('../utils/aadhaar.js');
+const { setAuthCookie, setCsrfCookie, clearAuthCookies } = require('../utils/sessionCookie.js');
 
 const router = express.Router();
 
@@ -172,6 +173,7 @@ router.post('/login-email', authLimiter, async (req, res) => {
             role: 'voter',
         });
 
+        setAuthCookie(res, token);
         res.json({
             success: true,
             message: 'Login successful',
@@ -232,6 +234,7 @@ router.post('/login-aadhaar', authLimiter, async (req, res) => {
             role: 'voter',
         });
 
+        setAuthCookie(res, token);
         res.json({
             success: true,
             message: 'Login successful',
@@ -361,6 +364,8 @@ router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErr
             adminRole: admin.role,
         });
 
+        setAuthCookie(res, token);
+        setCsrfCookie(res, csrfToken);
         res.json({
             success: true,
             message: 'Admin login successful',
@@ -407,6 +412,7 @@ router.get('/verify', async (req, res) => {
 router.post('/logout', authenticate, (req, res) => {
     try {
         revokeToken(req.token);
+        clearAuthCookies(res);
         res.json({
             success: true,
             message: 'Logged out successfully',

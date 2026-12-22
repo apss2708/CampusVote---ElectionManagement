@@ -12,7 +12,17 @@ function getToken() {
   return localStorage.getItem('auth_token');
 }
 function getCsrfToken() {
+  // Preferred: the readable csrf_token cookie set by admin login.
+  // Fallback: legacy localStorage copy (pre-cookie sessions).
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+    if (match) return decodeURIComponent(match[1]);
+  } catch { /* cookies unavailable */ }
   return localStorage.getItem('csrf_token');
+}
+
+function expireCsrfCookie() {
+  try { document.cookie = 'csrf_token=; Max-Age=0; Path=/'; } catch { /* ignore */ }
 }
 
 export function setToken(token) {
@@ -25,6 +35,9 @@ export function clearToken() {
   localStorage.removeItem('voter_info');
   localStorage.removeItem('admin_info');
   localStorage.removeItem('csrf_token');
+  expireCsrfCookie();
+  // NB: the HttpOnly auth_token cookie cannot be removed from JS; the
+  // server clears it on logout and on dead-token 401 responses.
 }
 
 /**
@@ -64,6 +77,8 @@ async function request(path, options = {}) {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers,
+    // Send the HttpOnly session cookie (and CSRF cookie) cross-origin.
+    credentials: 'include',
   });
 
   const contentType = res.headers.get('content-type') || '';

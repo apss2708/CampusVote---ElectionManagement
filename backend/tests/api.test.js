@@ -5,7 +5,8 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const app = require('../src/server');
 const { sequelize } = require('../src/db');
-const { District, Election, Candidate, AdminUser } = require('../src/models/index.js');
+const { District, Election, Candidate, AdminUser, Voter } = require('../src/models/index.js');
+const { hashAadhaar } = require('../src/utils/aadhaar.js');
 const { generateToken } = require('../src/middleware/auth.middleware.js');
 
 const DISTRICT_ID = 'd4d5fa69-2142-4e26-b7aa-8e5177a3d7bb';
@@ -314,6 +315,55 @@ describe('Vote Casting API', () => {
 
             expect(response.status).toBe(200);
         });
+    });
+});
+
+describe('HttpOnly cookie session', () => {
+    let agent;
+    let cookieVoterId;
+
+    beforeAll(async () => {
+        const passwordHash = await bcrypt.hash('CookiePass123', 12);
+        const voter = await Voter.create({
+            email: 'cookie@example.com',
+            password: passwordHash,
+            full_name: 'Cookie Voter',
+            aadhar_hash: hashAadhaar('121212121212'),
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+        });
+        cookieVoterId = voter.voter_id;
+        agent = request.agent(app);
+    });
+
+    it('login sets an HttpOnly auth_token cookie', async () => {
+        const response = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'cookie@example.com', password: 'CookiePass123' });
+
+        expect(response.status).toBe(200);
+        const setCookie = (response.headers['set-cookie'] || []).join('; ');
+        expect(setCookie).toContain('auth_token=');
+        expect(setCookie).toContain('HttpOnly');
+    });
+
+    it('cookie alone authenticates a protected route (no Authorization header)', async () => {
+        const response = await agent
+            .get(`/api/v1/votes/status/${cookieVoterId}/${ELECTION_ID}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body.hasVoted).toBe(false);
+    });
+
+    it('logout clears the cookie and ends the session', async () => {
+        const out = await agent.post('/api/v1/auth/logout');
+        expect(out.status).toBe(200);
+        const setCookie = (out.headers['set-cookie'] || []).join('; ');
+        expect(setCookie).toMatch(/auth_token=;|auth_token=.*Max-Age=0|auth_token=.*Expires=Thu, 01 Jan 1970/);
+
+        const after = await agent.get(`/api/v1/votes/status/${cookieVoterId}/${ELECTION_ID}`);
+        expect(after.status).toBe(401);
     });
 });
 

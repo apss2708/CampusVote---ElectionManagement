@@ -15,6 +15,7 @@ export function exportAuditLogs(params = {}) {
   const url = `${base}/api/v1/operations/audit/export${qs}`;
   return fetch(url, {
     method: 'GET',
+    credentials: 'include',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   }).then(async (res) => {
     if (!res.ok) throw new Error(`Export failed (${res.status})`);

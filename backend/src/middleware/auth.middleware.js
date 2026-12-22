@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { secretOrDev, isProduction } = require('../utils/envGuard.js');
+const { getCookieToken, clearAuthCookies } = require('../utils/sessionCookie.js');
 
 // Fail fast in production: assertStartupEnv() in server.js normally throws
 // first; this throw covers any other entry point that imports the middleware
@@ -32,10 +33,15 @@ exports.isTokenRevoked = (token) => {
  */
 exports.authenticate = (req, res, next) => {
     try {
-        // Get token from header
+        // Bearer header (API clients/tests) or HttpOnly session cookie
+        // (browser). Cookie clearing on dead-token failures below ensures
+        // a stale cookie cannot cause a permanent 401 loop in browsers.
         const authHeader = req.headers.authorization;
+        const token = (authHeader && authHeader.startsWith('Bearer '))
+            ? authHeader.substring(7)
+            : getCookieToken(req);
 
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        if (!token) {
             return res.status(401).json({
                 error: 'Authentication required',
                 message: 'No token provided',
@@ -43,10 +49,9 @@ exports.authenticate = (req, res, next) => {
             });
         }
 
-        const token = authHeader.substring(7); // Remove 'Bearer ' prefix
-
         // Check if token is revoked
         if (exports.isTokenRevoked(token)) {
+            clearAuthCookies(res);
             return res.status(401).json({
                 error: 'Token revoked',
                 message: 'Please login again',
@@ -64,6 +69,7 @@ exports.authenticate = (req, res, next) => {
         next();
     } catch (error) {
         if (error.name === 'TokenExpiredError') {
+            clearAuthCookies(res);
             return res.status(401).json({
                 error: 'Token expired',
                 message: 'Please login again',
@@ -72,6 +78,7 @@ exports.authenticate = (req, res, next) => {
         }
 
         if (error.name === 'JsonWebTokenError') {
+            clearAuthCookies(res);
             return res.status(401).json({
                 error: 'Invalid token',
                 message: 'Authentication failed',

@@ -1,4 +1,4 @@
-import { api, setToken, clearToken } from './client.js';
+import { api, clearToken } from './client.js';
 
 /**
  * Register a new voter via institutional signup.
@@ -13,7 +13,8 @@ export async function registerVoter(payload) {
 export async function emailLogin(credentials) {
   const data = await api.post('/api/v1/auth/login-email', credentials);
   if (data.token) {
-    setToken(data.token);
+    // Session lives in the HttpOnly cookie set by the server; the JSON
+    // token remains in the response for non-browser API clients.
     localStorage.setItem('voter_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'voter');
   }
@@ -26,7 +27,8 @@ export async function emailLogin(credentials) {
 export async function aadhaarLogin(credentials) {
   const data = await api.post('/api/v1/auth/login-aadhaar', credentials);
   if (data.token) {
-    setToken(data.token);
+    // Session lives in the HttpOnly cookie set by the server; the JSON
+    // token remains in the response for non-browser API clients.
     localStorage.setItem('voter_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'voter');
   }
@@ -48,7 +50,8 @@ export async function adminRegister(payload) {
 export async function adminLogin(credentials) {
   const data = await api.post('/api/v1/auth/admin/login', credentials);
   if (data.token) {
-    setToken(data.token);
+    // Session lives in the HttpOnly cookie set by the server; the JSON
+    // token remains in the response for non-browser API clients.
     localStorage.setItem('admin_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'admin');
     if (data.csrfToken) {
