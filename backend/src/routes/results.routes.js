@@ -319,7 +319,7 @@ router.get('/:electionId/runoff', resultsLimiter, async (req, res) => {
  * GET /api/v1/results/:electionId/export
  * Export election results as CSV (authenticated)
  */
-router.get('/:electionId/export', authenticate, resultsLimiter, async (req, res) => {
+router.get('/:electionId/export', authenticate, authorize('admin', 'observer'), resultsLimiter, async (req, res) => {
     try {
         const { electionId } = req.params;
 

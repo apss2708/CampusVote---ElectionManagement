@@ -154,6 +154,12 @@ const startServer = async () => {
             console.log(`   Health check: http://localhost:${PORT}/health`);
             console.log(`   API endpoint: http://localhost:${PORT}/api/v1`);
         });
+
+        // Real-time telemetry socket. It was previously never initialized,
+        // so broadcasts silently went nowhere; it now starts authenticated
+        // (verifyClient in websocket.service.js) on path /ws.
+        const { initWebSocketServer } = require('./services/websocket.service.js');
+        initWebSocketServer(server);
     } catch (error) {
         if (error.code === 'EADDRINUSE') {
             console.error(`❌ Port ${PORT} is already in use.`);

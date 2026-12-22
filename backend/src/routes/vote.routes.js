@@ -149,9 +149,17 @@ router.post('/cast', authenticate, authorize('voter'), voteLimiter, validateVote
  * GET /api/v1/votes/status/:voterId/:electionId
  * Check voter status
  */
-router.get('/status/:voterId/:electionId', async (req, res) => {
+router.get('/status/:voterId/:electionId', authenticate, async (req, res) => {
     try {
         const { voterId, electionId } = req.params;
+
+        // Participation status is personal data: voters may only query
+        // themselves; admins may query anyone. (Previously unauthenticated.)
+        const isSelf = req.user?.role === 'voter' && req.user?.voterId === voterId;
+        const isAdmin = req.user?.role === 'admin';
+        if (!isSelf && !isAdmin) {
+            return res.status(403).json({ error: 'Access denied', code: 'INSUFFICIENT_ROLE' });
+        }
 
         // Check database
         const voter = await Voter.findByPk(voterId);
@@ -308,7 +316,7 @@ router.get('/verify/:receiptId', verifyLimiter, async (req, res) => {
  * GET /api/v1/votes/:voteId
  * Get specific vote details (for verification)
  */
-router.get('/:voteId', authenticate, async (req, res) => {
+router.get('/:voteId', authenticate, authorize('admin', 'observer'), async (req, res) => {
     try {
         const { voteId } = req.params;
 

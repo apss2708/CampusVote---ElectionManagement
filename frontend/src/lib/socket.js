@@ -29,7 +29,12 @@ class SocketClient {
     }
 
     try {
-      this.socket = new WebSocket(this.url);
+      // The server refuses unauthenticated upgrades; browsers cannot set
+      // Authorization headers on WebSocket handshakes, so the token travels
+      // as a query parameter (HttpOnly cookie sessions will supersede this).
+      const token = localStorage.getItem('auth_token');
+      const url = token ? `${this.url}${this.url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}` : this.url;
+      this.socket = new WebSocket(url);
 
       this.socket.onopen = () => {
         this.reconnectAttempts = 0;

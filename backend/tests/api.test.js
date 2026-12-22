@@ -284,6 +284,43 @@ describe('Vote Casting API', () => {
             expect(response.body.hasVoted).toBe(true);
             expect(response.body.votingRecord).toBeTruthy();
         });
+
+        it('rejects unauthenticated status checks', async () => {
+            const response = await request(app)
+                .get(`/api/v1/votes/status/${voterId}/${ELECTION_ID}`);
+
+            expect(response.status).toBe(401);
+        });
+
+        it('rejects status checks for another voter', async () => {
+            const response = await request(app)
+                .get(`/api/v1/votes/status/${DISTRICT_ID}/${ELECTION_ID}`)
+                .set('Authorization', `Bearer ${voterToken}`);
+
+            expect(response.status).toBe(403);
+        });
+    });
+
+    describe('GET /api/v1/results/:electionId/export', () => {
+        it('rejects export with a voter token', async () => {
+            const response = await request(app)
+                .get(`/api/v1/results/${ELECTION_ID}/export`)
+                .set('Authorization', `Bearer ${voterToken}`);
+
+            expect(response.status).toBe(403);
+        });
+
+        it('allows export with an admin token', async () => {
+            const login = await request(app)
+                .post('/api/v1/auth/admin/login')
+                .send({ username: 'admin', password: 'admin123' });
+
+            const response = await request(app)
+                .get(`/api/v1/results/${ELECTION_ID}/export`)
+                .set('Authorization', `Bearer ${login.body.token}`);
+
+            expect(response.status).toBe(200);
+        });
     });
 });
 

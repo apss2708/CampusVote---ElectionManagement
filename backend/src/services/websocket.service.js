@@ -1,10 +1,55 @@
 const { WebSocketServer } = require('ws');
 const logger = require('../utils/logger.js');
+const { verifyToken, isTokenRevoked } = require('../middleware/auth.middleware.js');
 
 let wss;
 
+// Roles permitted to receive real-time telemetry (observer desk, voter
+// status pushes, SOS alerts). Anything else — including a missing or
+// malformed token — is refused at upgrade time.
+const WS_ALLOWED_ROLES = new Set(['admin', 'observer', 'voter', 'supervisor', 'auditor']);
+
+const tokenFromRequest = (req) => {
+    const header = req.headers.authorization;
+    if (typeof header === 'string' && header.startsWith('Bearer ')) {
+        return header.slice(7);
+    }
+    try {
+        const url = new URL(req.url, 'http://localhost');
+        const queryToken = url.searchParams.get('token');
+        if (queryToken) return queryToken;
+    } catch { /* fall through to cookie check */ }
+    const cookie = req.headers.cookie;
+    if (typeof cookie === 'string') {
+        for (const part of cookie.split(';')) {
+            const [name, ...rest] = part.trim().split('=');
+            if (name === 'auth_token') return decodeURIComponent(rest.join('='));
+        }
+    }
+    return null;
+};
+
 const initWebSocketServer = (server) => {
-    wss = new WebSocketServer({ server });
+    wss = new WebSocketServer({
+        server,
+        path: '/ws',
+        verifyClient: (info, cb) => {
+            const token = tokenFromRequest(info.req);
+            if (!token || isTokenRevoked(token)) {
+                return cb(false, 401, 'Authentication required');
+            }
+            try {
+                const payload = verifyToken(token);
+                if (!WS_ALLOWED_ROLES.has(payload.role)) {
+                    return cb(false, 403, 'Insufficient role');
+                }
+                info.req.user = payload;
+                return cb(true);
+            } catch {
+                return cb(false, 401, 'Invalid token');
+            }
+        },
+    });
 
     wss.on('connection', (ws, req) => {
         logger.info('New WebSocket connection established', { ip: req.socket.remoteAddress });

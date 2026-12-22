@@ -166,7 +166,7 @@ router.get('/voter/:voterId', authenticate, authorize('admin'), async (req, res)
  * @desc    Create audit log entry (internal use)
  * @access  Private (system only)
  */
-router.post('/', authenticate, async (req, res) => {
+router.post('/', authenticate, authorize('admin'), async (req, res) => {
     try {
         const {
             eventType,
