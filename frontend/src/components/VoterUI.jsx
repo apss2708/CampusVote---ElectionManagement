@@ -17,40 +17,6 @@ const LOCALES = [
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/**
- * Session commitment sent as `biometricHash`.
- *
- * The API contract requires a 64-character hex value there. The browser
- * ballot has no fingerprint sensor, so instead of shipping a placeholder
- * string (which the backend rejected, breaking every direct vote) we send a
- * real SHA-256 over the ballot context — it binds voter, election, candidate
- * and time together. Falls back to a non-cryptographic 64-hex digest when
- * SubtleCrypto is unavailable (insecure context).
- */
-async function sessionCommitment(parts) {
-  const input = parts.map((p) => String(p ?? '')).join('|')
-  try {
-    if (globalThis.crypto?.subtle) {
-      const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
-      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
-    }
-  } catch { /* fall through to the plain digest */ }
-
-  let h1 = 0x811c9dc5
-  let h2 = 0x01000193
-  let h3 = 0x9e3779b9
-  let h4 = 0x85ebca6b
-  for (let i = 0; i < input.length; i += 1) {
-    const c = input.charCodeAt(i)
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
-    h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0
-    h3 = Math.imul(h3 ^ (c + i), 0xc2b2ae35) >>> 0
-    h4 = Math.imul(h4 + (c << 3), 0x27d4eb2f) >>> 0
-  }
-  const hex = (n) => (n >>> 0).toString(16).padStart(8, '0')
-  return (hex(h1) + hex(h2) + hex(h3) + hex(h4) + hex(h1 ^ h2) + hex(h3 ^ h4) + hex(h1 + h3) + hex(h2 + h4)).slice(0, 64)
-}
-
 /** District UUID for the signed-in voter, read from the stored session. */
 function resolveDistrict(voter) {
   const fromSession = (() => {
@@ -64,10 +30,10 @@ const COPY = {
   en: {
     welcome: 'Secure Polling Station. Identity check takes < 2 minutes.',
     intro: "Sign in with your institutional email or Aadhaar number to confirm your eligibility before the ballot opens.",
-    start: 'Initialize Biometric Scan',
-    scanning: 'Verifying Identity...',
-    scanHint: 'Place your finger firmly on the biometric sensor. Your raw data is never stored; we generate a one-time cryptographic proof of eligibility.',
-    verified: 'Identity Securely Verified',
+    start: 'Continue to Eligibility Check',
+    scanning: 'Checking your session...',
+    scanHint: 'Checking your signed-in session and eligibility with the election server. This takes a few seconds.',
+    verified: 'Eligibility Confirmed',
     continue: 'Cast My Ballot',
     choose: 'Official Candidate Selection',
     change: 'Revise Selection',
@@ -83,9 +49,9 @@ const COPY = {
   hi: {
     welcome: 'सुरक्षित मतदान केंद्र। पहचान जांच में 2 मिनट से कम समय लगता है।',
     intro: 'अपनी पात्रता सत्यापित करने के लिए नीचे दिए गए बायोमेट्रिक स्कैनर का उपयोग करें। आपकी गोपनीयता के लिए आपका रिकॉर्ड सुरक्षित रखा जाएगा।',
-    start: 'बायोमेट्रिक स्कैन शुरू करें',
-    scanning: 'पहचान सत्यापित की जा रही है...',
-    scanHint: 'अपनी उंगली बायोमेट्रिक सेंसर पर मजबूती से रखें। आपका मूल डेटा कभी भी संग्रहीत नहीं किया जाता है।',
+    start: 'पात्रता जांच के लिए जारी रखें',
+    scanning: 'आपका सत्र जांचा जा रहा है...',
+    scanHint: 'चुनाव सर्वर के साथ आपके सत्र और पात्रता की जांच हो रही है।',
     verified: 'पहचान सफलतापूर्वक सत्यापित',
     continue: 'अपना वोट डालें',
     choose: 'आधिकारिक उम्मीदवार चयन',
@@ -102,9 +68,9 @@ const COPY = {
   ta: {
     welcome: 'வாக்களிக்க தயாராகுங்கள்',
     intro: 'இந்த வாக்கு டெர்மினல் ஓட்டம் இப்போது ஒரே frontend-ல் உள்ளது.',
-    start: 'பயோமெட்ரிக் ஸ்கேன் தொடங்கு',
-    scanning: 'கைரேகை ஸ்கேன் செய்யப்படுகிறது',
-    scanHint: 'உங்கள் விரலை சென்சாரில் உறுதியாக வைத்திருங்கள்.',
+    start: 'தகுதி சரிபார்ப்பைத் தொடரவும்',
+    scanning: 'உங்கள் அமர்வு சரிபார்க்கப்படுகிறது...',
+    scanHint: 'உங்கள் அமர்வு மற்றும் தகுதி தேர்தல் சேவையகத்துடன் சரிபார்க்கப்படுகிறது.',
     verified: 'அடையாளம் சரிபார்க்கப்பட்டது',
     continue: 'வாக்களிக்க தொடங்கு',
     choose: 'வேட்பாளரை தேர்ந்தெடுக்கவும்',
@@ -120,9 +86,9 @@ const COPY = {
   bn: {
     welcome: 'ভোট দেওয়ার জন্য প্রস্তুত',
     intro: 'এই ভোটিং টার্মিনাল প্রবাহ এখন একটি ফ্রন্টএন্ডে রয়েছে।',
-    start: 'বায়োমেট্রিক স্ক্যান শুরু করুন',
-    scanning: 'আঙুলের ছাপ স্ক্যান করা হচ্ছে',
-    scanHint: 'সেন্সরে শক্তভাবে আপনার আঙুল রাখুন।',
+    start: 'যোগ্যতা যাচাই চালিয়ে যান',
+    scanning: 'আপনার সেশন যাচাই করা হচ্ছে...',
+    scanHint: 'আপনার সেশন ও যোগ্যতা নির্বাচন সার্ভারে যাচাই করা হচ্ছে।',
     verified: 'পরিচয় যাচাই করা হয়েছে',
     continue: 'ভোট প্রদান শুরু করুন',
     choose: 'আপনার প্রার্থী চয়ন করুন',
@@ -138,9 +104,9 @@ const COPY = {
   te: {
     welcome: 'ఓటు వేయడానికి సిద్ధంగా ఉంది',
     intro: 'ఈ ఓటింగ్ టెర్మినల్ ఫ్లో ఇప్పుడు ఒకే ఫ్రంటెండ్‌తో ఉంది.',
-    start: 'బయోమెట్రిక్ స్కాన్ ప్రారంభించండి',
-    scanning: 'వేలిముద్ర స్కాన్ చేయబడుతోంది',
-    scanHint: 'సెన్సార్‌పై మీ వేలిని గట్టిగా ఉంచండి.',
+    start: 'అర్హత తనిఖీని కొనసాగించండి',
+    scanning: 'మీ సెషన్ తనిఖీ చేయబడుతోంది...',
+    scanHint: 'మీ సెషన్ మరియు అర్హతను ఎన్నికల సర్వర్‌తో తనిఖీ చేస్తున్నారు.',
     verified: 'గుర్తింపు నిర్ధారించబడింది',
     continue: 'ఓటు వేయడం ప్రారంభించండి',
     choose: 'మీ అభ్యర్థిని ఎంచుకోండి',
@@ -156,9 +122,9 @@ const COPY = {
   mr: {
     welcome: 'मतदान करण्यासाठी तयार',
     intro: 'हे मतदान टर्मिनल आता एकाच फ्रंटएंडवर आहे.',
-    start: 'बायोमेट्रिक स्कॅन सुरू करा',
-    scanning: 'फिंगरप्रिंट स्कॅन होत आहे',
-    scanHint: 'तुमचे बोट सेन्सरवर घट्ट ठेवा.',
+    start: 'पात्रता तपासणी सुरू ठेवा',
+    scanning: 'तुमचे सत्र तपासले जात आहे...',
+    scanHint: 'तुमच्या सत्राची आणि पात्रतेची निवडणूक सर्व्हरवर तपासणी होत आहे.',
     verified: 'ओळख सत्यापित',
     continue: 'मतदान सुरू करा',
     choose: 'तुमचा उमेदवार निवडा',
@@ -175,7 +141,7 @@ const COPY = {
 
 const SPOKEN_COPY = {
   welcome: {
-    en: 'Welcome. Press start to begin biometric verification.',
+    en: 'Welcome. Confirm below to check your eligibility.',
     hi: 'स्वागत है। शुरू करने के लिए बटन दबाएं।',
     ta: 'வரவேற்கிறோம். தொடங்க பொத்தானை அழுத்துங்கள்.',
     bn: 'স্বাগতম। শুরু করার জন্য বোতাম টিপুন।',
@@ -274,17 +240,11 @@ function normalizeElectionCandidates(data) {
   return raw.map(normalizeCandidate)
 }
 
-function Fingerprint() {
+function SessionShield() {
   return (
-    <svg className="cv-voter-fingerprint" viewBox="0 0 80 96" fill="none">
-      <path d="M40 6C24 6 11 18.5 11 34c0 7.5 2.8 14.4 7.4 19.8" />
-      <path d="M40 6C56 6 69 18.5 69 34c0 7.5-2.8 14.4-7.4 19.8" />
-      <path d="M19 56c-3.8-5.8-6-12.8-6-20C13 21.2 25.3 10 40 10s27 11.2 27 26c0 7.2-2.2 14.2-6 20" />
-      <path d="M23 63c-3-5.2-4.8-11.2-4.8-17.5C18.2 31 28 21 40 21s21.8 10 21.8 24.5c0 6.3-1.8 12.3-4.8 17.5" />
-      <path d="M27.5 70c-2.2-4.5-3.5-9.6-3.5-15C24 42.5 31.3 34 40 34s16 8.5 16 21c0 5.4-1.3 10.5-3.5 15" />
-      <path d="M32 76c-1.5-3.8-2.4-8-2.4-12.5C29.6 54.5 34.3 47 40 47s10.4 7.5 10.4 16.5c0 4.5-.9 8.7-2.4 12.5" />
-      <path d="M36 82c-.8-3-1.2-6.2-1.2-9.8C34.8 65.8 37 60 40 60s5.2 5.8 5.2 12.2c0 3.6-.4 6.8-1.2 9.8" />
-      <path d="M38.5 88c-.2-1.8-.4-3.8-.4-6C38.1 77 39 73 40 73s1.9 4 1.9 9c0 2.2-.2 4.2-.4 6" />
+    <svg className="cv-voter-fingerprint" viewBox="0 0 80 96" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M40 6 70 18v24c0 22-13 38-30 48C23 80 10 64 10 42V18Z" />
+      <path d="M28 48l9 9 16-18" />
     </svg>
   )
 }
@@ -295,7 +255,6 @@ export default function VoterUI() {
   const [loading, setLoading] = useState(false)
   const [a11y, setA11y] = useState({ largeText: false, highContrast: false, voice: true })
   const [scanAttempts, setScanAttempts] = useState(0)
-  const [manualOverrideCode, setManualOverrideCode] = useState('')
   const [offlineQueue, setOfflineQueue] = useState(loadPendingQueue())
   const [printError, setPrintError] = useState(null)
 
@@ -387,7 +346,7 @@ export default function VoterUI() {
         setScanAttempts((count) => count + 1)
         setState((current) => ({
           ...current,
-          error: `Identity verification failed: ${error.message || 'The session timed out.'}`,
+          error: `Eligibility check failed: ${error.message || 'The session timed out.'}`,
           note: error.status === 401 ? 'Voter not found in the institutional record.' : 'Connection to verification service interrupted.',
         }))
       } finally {
@@ -501,16 +460,9 @@ export default function VoterUI() {
 
         const response = await submitVote({
           candidateId: state.selectedCandidate.id,
-          voterId: state.voter?.voterId,
           electionId: state.election?.election_id || state.election?.id,
           district,
-          biometricHash: await sessionCommitment([
-            state.voter?.voterId,
-            state.election?.election_id || state.election?.id,
-            state.selectedCandidate.id,
-            Date.now(),
-          ]),
-          terminalId: 'TERM-WEB-001',
+                    terminalId: 'TERM-WEB-001',
           nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
           timestamp: Date.now(),
         })
@@ -555,16 +507,9 @@ export default function VoterUI() {
 
         const queuedVote = {
           candidateId: state.selectedCandidate?.id,
-          voterId: state.voter?.voterId,
           electionId: state.election?.election_id || state.election?.id,
           district: resolveDistrict(state.voter),
-          biometricHash: await sessionCommitment([
-            state.voter?.voterId,
-            state.election?.election_id || state.election?.id,
-            state.selectedCandidate?.id,
-            Date.now(),
-          ]),
-          terminalId: 'TERM-WEB-001',
+                    terminalId: 'TERM-WEB-001',
           nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
           timestamp: Date.now(),
         }
@@ -723,7 +668,7 @@ export default function VoterUI() {
                 transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
                 className="cv-voter-fingerprint-shell idle"
               >
-                <Fingerprint />
+                <SessionShield />
               </motion.div>
               <h2 style={{ fontSize: '2.2rem', fontWeight: 800 }}>{currentText('welcome')}</h2>
               <p style={{ maxWidth: '540px', fontSize: '1.1rem', lineHeight: 1.6 }}>{currentText('intro')}</p>
@@ -749,7 +694,7 @@ export default function VoterUI() {
                     id="consent-checkbox"
                     className="custom-checkbox"
                     style={{ marginTop: '5px', cursor: 'pointer', width: '20px', height: '20px' }}
-                    aria-label="I consent to ephemeral biometric hashing for voter verification"
+                    aria-label="I confirm I am signed in with my own account and want to continue to the ballot"
                     onChange={(e) => {
                       if (e.target.checked) {
                         setState((current) => ({ ...current, step: 'scan', error: null }))
@@ -757,8 +702,8 @@ export default function VoterUI() {
                     }} 
                   />
                   <span id="voter-consent-text" style={{ fontSize: '0.9rem', color: 'var(--cv-ink-soft)', lineHeight: 1.6 }}>
-                    <strong style={{ color: 'var(--cv-ink)', display: 'block', marginBottom: '6px', fontSize: '1rem' }}>Data Privacy Consent</strong>
-                    I explicitly consent to the ephemeral acquisition and cryptographic hashing of my biometric data for identity verification. No raw biometric templates will be persistently stored or transmitted. <a href="/privacy" target="_blank" style={{ color: 'var(--cv-brand-700)', textDecoration: 'underline', fontWeight: 600 }}>View full policy</a>
+                    <strong style={{ color: 'var(--cv-ink)', display: 'block', marginBottom: '6px', fontSize: '1rem' }}>Confirm to continue</strong>
+                    You are signed in to your voter account. Continuing checks your eligibility with the election server and opens the ballot. Your choice is never shown on public results or verification pages. <a href="/privacy" target="_blank" style={{ color: 'var(--cv-brand-700)', textDecoration: 'underline', fontWeight: 600 }}>View full policy</a>
                   </span>
                 </label>
               </div>
@@ -776,7 +721,7 @@ export default function VoterUI() {
             className="cv-voter-stage center"
           >
             <div className="cv-voter-fingerprint-shell">
-              <Fingerprint />
+              <SessionShield />
               <motion.div 
                 animate={{ top: ['-20%', '120%', '-20%'] }}
                 transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
@@ -818,48 +763,7 @@ export default function VoterUI() {
                 >
                   {currentText('retry')} ({scanAttempts}/3)
                 </AnimatedButton>
-                <AnimatedButton
-                  type="button"
-                  className="cv-voter-secondary"
-                  onClick={() => {
-                    setState((c) => ({
-                      ...c,
-                      voter: normalizeVoter({ ...getStoredVoter(), fullName: getStoredVoter()?.fullName || 'Photo Verified Voter' }),
-                      step: 'verified',
-                      error: null,
-                      note: 'Photo verification fallback used. Please retain officer approval log.',
-                    }))
-                  }}
-                >
-                  Photo Verify Fallback
-                </AnimatedButton>
-                <input
-                  type="password"
-                  placeholder="Officer override code"
-                  value={manualOverrideCode}
-                  onChange={(e) => setManualOverrideCode(e.target.value)}
-                  className="field-input"
-                  style={{ maxWidth: '220px' }}
-                />
-                <AnimatedButton
-                  type="button"
-                  className="cv-voter-secondary"
-                  onClick={() => {
-                    if (manualOverrideCode === import.meta.env.VITE_OFFICER_OVERRIDE_CODE) {
-                      setState((c) => ({
-                        ...c,
-                        voter: normalizeVoter({ ...getStoredVoter(), fullName: getStoredVoter()?.fullName || 'Manual Override Voter' }),
-                        step: 'verified',
-                        error: null,
-                        note: 'Manual officer override approved.',
-                      }))
-                    } else {
-                      setState((c) => ({ ...c, note: 'Invalid officer override code' }))
-                    }
-                  }}
-                >
-                  Manual Override
-                </AnimatedButton>
+                
               </div>
             )}
           </motion.section>

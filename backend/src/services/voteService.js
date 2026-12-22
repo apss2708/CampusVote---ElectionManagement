@@ -38,7 +38,6 @@ class VoteService {
             encryptedVote,
             zkpCommitment,
             nonce,
-            biometricHash,
             ranking,
         } = voteData;
 
@@ -128,7 +127,7 @@ class VoteService {
 
             let verificationHash = null;
             let blockchainTxId = null;
-            let saltedBiometricHash = null;
+            let saltedBiometricHash = null; // legacy column, no longer populated
             let blockchainDeferred = false;
             let sagaStatus = null;
 
@@ -217,14 +216,11 @@ class VoteService {
                     state_updated_at: new Date(),
                 }, { transaction: tx });
 
-                const biometricInput = String(biometricHash || '');
-                saltedBiometricHash = crypto
-                    .createHash('sha256')
-                    .update(`${biometricInput}:${voterId}:${electionId}:${terminalId}`)
-                    .digest('hex');
-
+                // The former "biometric gate" only hashed whatever the client
+                // sent and compared it against nothing. It is removed: the
+                // authenticated voter session (route layer) is the gate.
                 verificationHash = crypto.createHash('sha256')
-                    .update(`${voterId}:${electionId}:${candidateId}:${requestTs}:${effectiveNonce}:${saltedBiometricHash}`)
+                    .update(`${voterId}:${electionId}:${candidateId}:${requestTs}:${effectiveNonce}`)
                     .digest('hex');
 
                 try {

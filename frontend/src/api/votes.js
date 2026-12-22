@@ -37,6 +37,3 @@ export function raiseSOS(payload) {
   return api.post('/api/v1/votes/sos', payload);
 }
 
-export function captureFingerprint(payload) {
-  return api.post('/api/v1/voters/fingerprint/capture', payload);
-}

@@ -102,7 +102,7 @@ router.post('/issue', authenticate, authorize('admin', 'supervisor'), csrfProtec
             return res.status(409).json({
                 success: false,
                 code: 'OVERRIDE_APPROVAL_REQUIRED',
-                error: 'Voter must pass biometric verification or receive approved override before ballot issuance',
+                error: 'Voter must pass identity verification or receive approved override before ballot issuance',
             });
         }
 
@@ -222,7 +222,6 @@ router.post('/consume', authenticate, async (req, res) => {
             terminalId,
             timestamp: Date.now(),
             nonce: crypto.randomBytes(16).toString('hex'),
-            biometricHash: voter.biometric_hash || 'manual_override',
         });
 
         await ballotToken.update({

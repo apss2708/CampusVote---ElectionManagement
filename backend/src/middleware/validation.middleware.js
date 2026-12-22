@@ -44,9 +44,11 @@ exports.validateVoteCast = [
         .notEmpty().withMessage('district is required')
         .isUUID().withMessage('district must be a valid UUID'),
     body('biometricHash')
-        .notEmpty().withMessage('biometricHash is required')
-        .isLength({ min: 64, max: 64 }).withMessage('biometricHash must be a 64-character SHA-256 hash')
-        .isHexadecimal().withMessage('biometricHash must be hexadecimal'),
+        // Legacy field from the removed fake biometric gate. Accepted (and
+        // ignored) so older clients do not break; never required, never
+        // compared against anything, never stored.
+        .optional()
+        .isString().withMessage('biometricHash must be a string'),
     body('terminalId')
         .notEmpty().withMessage('terminalId is required'),
     body('zkpCommitment')
@@ -190,17 +192,6 @@ exports.validateVoterSignup = [
         })
         .optional({ values: 'falsy' })
         .isUUID().withMessage('districtId must be a valid UUID'),
-    exports.handleValidationErrors,
-];
-
-/**
- * Voter biometric auth validation
- */
-exports.validateBiometricAuth = [
-    body('biometricTemplate')
-        .notEmpty().withMessage('biometricTemplate is required'),
-    body('terminalId')
-        .notEmpty().withMessage('terminalId is required'),
     exports.handleValidationErrors,
 ];
 

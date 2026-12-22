@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { Voter, Student, AdminUser } = require('../models/index.js');
 const { generateToken, verifyToken, authenticate, authorize, revokeToken } = require('../middleware/auth.middleware.js');
-const { validateVoterSignup, validateBiometricAuth, validateAdminLogin, validateAdminRegister, handleValidationErrors } = require('../middleware/validation.middleware.js');
+const { validateVoterSignup, validateAdminLogin, validateAdminRegister, handleValidationErrors } = require('../middleware/validation.middleware.js');
 const { authLimiter } = require('../middleware/rateLimit.middleware.js');
 const { makeCsrfToken, csrfProtection } = require('../middleware/csrf.middleware.js');
 const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../modules/rbac/permissionMap.js');
@@ -62,15 +62,17 @@ router.post('/register-voter', async (req, res) => {
         const {
             aadharNumber,
             fullName,
-            biometricTemplate,
             districtId,
             rollNumber,
         } = req.body;
 
-        if (!aadharNumber || !fullName || !biometricTemplate || !districtId) {
+        // NOTE: no biometric enrolment. The previous flow stored a hash of a
+        // client-supplied template and later "verified" logins against it;
+        // with no real sensor that was a password anyone could compute.
+        if (!aadharNumber || !fullName || !districtId) {
             return res.status(400).json({
                 error: 'Missing required fields',
-                required: ['aadharNumber', 'fullName', 'biometricTemplate', 'districtId'],
+                required: ['aadharNumber', 'fullName', 'districtId'],
             });
         }
 
@@ -89,14 +91,13 @@ router.post('/register-voter', async (req, res) => {
             });
         }
 
-        const biometricHash = crypto.createHash('sha256').update(biometricTemplate).digest('hex');
         const adminId = await resolveAdminFromStudent(rollNumber);
 
         const voter = await Voter.create({
             roll_number: rollNumber || null,
             aadhar_number: aadharNumber,
             full_name: fullName,
-            biometric_hash: biometricHash,
+            biometric_hash: null,
             district_id: districtId,
             admin_id: adminId,
             status: 'active',
@@ -118,7 +119,7 @@ router.post('/register-voter', async (req, res) => {
         if (error.name === 'SequelizeUniqueConstraintError') {
             return res.status(409).json({
                 error: 'Duplicate entry',
-                message: 'Voter with same Aadhar/biometric already exists',
+                message: 'Voter with same Aadhar number already exists',
             });
         }
 
@@ -126,57 +127,6 @@ router.post('/register-voter', async (req, res) => {
             error: 'Registration failed',
             message: error.message,
         });
-    }
-});
-
-/**
- * POST /api/v1/auth/biometric
- * Authenticate voter using biometric data
- */
-router.post('/biometric', authLimiter, validateBiometricAuth, handleValidationErrors, async (req, res) => {
-    try {
-        const { biometricTemplate, terminalId } = req.body;
-
-        if (!biometricTemplate || !terminalId) {
-            return res.status(400).json({
-                error: 'Missing required fields',
-                required: ['biometricTemplate', 'terminalId'],
-            });
-        }
-
-        const biometricHash = crypto.createHash('sha256').update(biometricTemplate).digest('hex');
-        const voter = await Voter.findOne({ where: { biometric_hash: biometricHash, status: 'active' } });
-
-        if (!voter) {
-            return res.status(401).json({
-                error: 'Authentication failed',
-                message: 'Biometric data not recognized',
-            });
-        }
-
-        const token = generateToken({
-            voterId: voter.voter_id,
-            districtId: voter.district_id,
-            adminId: voter.admin_id || null,
-            role: 'voter',
-            terminalId,
-        });
-
-        res.json({
-            success: true,
-            message: 'Authentication successful',
-            voter: {
-                voterId: voter.voter_id,
-                fullName: voter.full_name,
-                districtId: voter.district_id,
-                adminId: voter.admin_id,
-                hasVoted: voter.has_voted,
-            },
-            token,
-        });
-    } catch (error) {
-        logger.error('BIOMETRIC_AUTH_ERROR', { error: error.message });
-        res.status(500).json({ error: 'Authentication failed', message: error.message });
     }
 });
 
@@ -588,10 +538,6 @@ router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async 
         }
 
         const passwordHash = await bcrypt.hash(password, 12);
-        const placeholderBiometric = crypto
-            .createHash('sha256')
-            .update(`email_reg_${email}_${Date.now()}`)
-            .digest('hex');
 
         // A district UUID is optional: any other value (free text from old
         // clients, empty string) falls back to the default district below.
@@ -618,7 +564,7 @@ router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async 
             password: passwordHash,
             full_name: fullName,
             aadhar_number: rawAadhaar && rawAadhaar !== '000000000000' ? rawAadhaar : `9999${Date.now().toString().slice(-8)}`,
-            biometric_hash: placeholderBiometric,
+            biometric_hash: null,
             district_id: resolvedDistrictId,
             admin_id: student.admin_id || null,
             status: 'pending',
@@ -866,10 +812,6 @@ router.post('/voters/bulk-import', authenticate, authorize('admin'), csrfProtect
                 const existing = await Voter.findOne({ where: { [Op.or]: [{ email }, { roll_number: rollNumber }] } });
                 if (existing) throw new Error('Voter already exists');
 
-                const placeholderBiometric = crypto
-                    .createHash('sha256')
-                    .update(`bulk_import_${email}_${Date.now()}`)
-                    .digest('hex');
 
                 let resolvedDistrictId = districtId || req.user.districtId;
                 if (!resolvedDistrictId) {
@@ -885,7 +827,7 @@ router.post('/voters/bulk-import', authenticate, authorize('admin'), csrfProtect
                     password: await bcrypt.hash(raw.password || 'ChangeMe@123', 12),
                     full_name: fullName,
                     aadhar_number: /^\d{12}$/.test(aadhar) ? aadhar : `9999${Date.now().toString().slice(-8)}`,
-                    biometric_hash: placeholderBiometric,
+                    biometric_hash: null,
                     district_id: resolvedDistrictId,
                     admin_id: student.admin_id || req.user.adminId || null,
                     status: 'pending',

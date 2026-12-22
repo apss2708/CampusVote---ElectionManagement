@@ -94,7 +94,6 @@ router.post('/cast', authenticate, authorize('voter'), voteLimiter, validateVote
             electionId,
             candidateId,
             district,
-            biometricHash,
             terminalId,
             zkpCommitment,
             encryptedVote,
@@ -104,10 +103,10 @@ router.post('/cast', authenticate, authorize('voter'), voteLimiter, validateVote
         } = req.body;
 
         // Validate required fields (voterId is supplied by the token above)
-        if (!electionId || !candidateId || !district || !biometricHash || !terminalId) {
+        if (!electionId || !candidateId || !district || !terminalId) {
             return res.status(400).json({
                 error: 'Missing required fields',
-                required: ['electionId', 'candidateId', 'district', 'biometricHash', 'terminalId'],
+                required: ['electionId', 'candidateId', 'district', 'terminalId'],
             });
         }
 
@@ -118,7 +117,6 @@ router.post('/cast', authenticate, authorize('voter'), voteLimiter, validateVote
             candidateId,
             districtId: district,
             terminalId,
-            biometricHash,
             zkpCommitment,
             encryptedVote,
             nonce,

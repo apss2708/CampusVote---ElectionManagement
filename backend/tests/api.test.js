@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const app = require('../src/server');
 const { sequelize } = require('../src/db');
 const { District, Election, Candidate, AdminUser } = require('../src/models/index.js');
+const { generateToken } = require('../src/middleware/auth.middleware.js');
 
 const DISTRICT_ID = 'd4d5fa69-2142-4e26-b7aa-8e5177a3d7bb';
 const ELECTION_ID = 'd290f1ee-6c54-4b01-90e6-d701748f0851';
@@ -120,17 +121,8 @@ describe('Authentication API', () => {
         });
     });
 
-    describe('POST /api/v1/auth/biometric', () => {
-        it('should authenticate voter with valid biometric', async () => {
-            await request(app)
-                .post('/api/v1/auth/register-voter')
-                .send({
-                    aadharNumber: '111111111111',
-                    fullName: 'Bio Voter',
-                    biometricTemplate: 'test_biometric_hash',
-                    districtId: DISTRICT_ID,
-                });
-
+    describe('POST /api/v1/auth/biometric (removed)', () => {
+        it('no longer authenticates anyone', async () => {
             const response = await request(app)
                 .post('/api/v1/auth/biometric')
                 .send({
@@ -138,22 +130,7 @@ describe('Authentication API', () => {
                     terminalId: TERMINAL_ID,
                 });
 
-            expect(response.status).toBe(200);
-            expect(response.body.success).toBe(true);
-            expect(response.body).toHaveProperty('token');
-            expect(response.body).toHaveProperty('voter');
-        });
-
-        it('should reject invalid biometric', async () => {
-            const response = await request(app)
-                .post('/api/v1/auth/biometric')
-                .send({
-                    biometricTemplate: 'wrong_hash',
-                    terminalId: TERMINAL_ID,
-                });
-
-            expect(response.status).toBe(401);
-            expect(response.body.error).toBeDefined();
+            expect(response.status).toBe(404);
         });
     });
 
@@ -201,23 +178,15 @@ describe('Vote Casting API', () => {
 
         voterId = register.body?.voter?.voterId;
 
-        const auth = await request(app)
-            .post('/api/v1/auth/biometric')
-            .send({
-                biometricTemplate: 'voter_hash',
-                terminalId: TERMINAL_ID,
-            });
-
-        voterToken = auth.body.token;
+        // Issue a real voter JWT through the same signer login routes use.
+        voterToken = generateToken({ voterId, districtId: DISTRICT_ID, role: 'voter' });
     });
 
     describe('POST /api/v1/votes/cast', () => {
         const ballotPayload = () => ({
-            voterId,
             electionId: ELECTION_ID,
             candidateId: CANDIDATE_ID,
             district: DISTRICT_ID,
-            biometricHash: 'a'.repeat(64),
             terminalId: TERMINAL_ID,
         });
 
@@ -242,14 +211,7 @@ describe('Vote Casting API', () => {
             const response = await request(app)
                 .post('/api/v1/votes/cast')
                 .set('Authorization', `Bearer ${voterToken}`)
-                .send({
-                    voterId,
-                    electionId: ELECTION_ID,
-                    candidateId: CANDIDATE_ID,
-                    district: DISTRICT_ID,
-                    biometricHash: 'a'.repeat(64),
-                    terminalId: TERMINAL_ID,
-                });
+                .send(ballotPayload());
 
             expect(response.status).toBe(201);
             expect(response.body.success).toBe(true);
@@ -260,14 +222,7 @@ describe('Vote Casting API', () => {
             const response = await request(app)
                 .post('/api/v1/votes/cast')
                 .set('Authorization', `Bearer ${voterToken}`)
-                .send({
-                    voterId,
-                    electionId: ELECTION_ID,
-                    candidateId: CANDIDATE_ID,
-                    district: DISTRICT_ID,
-                    biometricHash: 'a'.repeat(64),
-                    terminalId: TERMINAL_ID,
-                });
+                .send(ballotPayload());
 
             expect(response.status).toBe(409);
             expect(response.body.error).toBeDefined();
