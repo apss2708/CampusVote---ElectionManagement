@@ -68,18 +68,18 @@ class ReconciliationSagaService {
                     const payload = event.payload || {};
                     if (event.event_type === 'VOTE_SYNC_TO_BLOCKCHAIN') {
                         await fabricService.submitVote(payload);
-                        if (payload.voteId) {
+                        if (payload.participationId) {
                             await VoteSagaStatus.update(
                                 { current_state: 'BLOCKCHAIN_OK', last_error: null, state_updated_at: new Date() },
-                                { where: { vote_id: payload.voteId }, transaction: tx }
+                                { where: { participation_id: payload.participationId }, transaction: tx }
                             );
                             await VoteSagaStatus.update(
                                 { current_state: 'SQL_OK', last_error: null, state_updated_at: new Date() },
-                                { where: { vote_id: payload.voteId }, transaction: tx }
+                                { where: { participation_id: payload.participationId }, transaction: tx }
                             );
                             await VoteSagaStatus.update(
                                 { current_state: 'NOTIFIED', last_error: null, state_updated_at: new Date() },
-                                { where: { vote_id: payload.voteId }, transaction: tx }
+                                { where: { participation_id: payload.participationId }, transaction: tx }
                             );
                         }
                     } else {
@@ -102,10 +102,10 @@ class ReconciliationSagaService {
                     if (nextRetry >= maxRetries) {
                         event.status = 'FAILED';
                         await event.save({ transaction: tx });
-                        if (event.payload?.voteId) {
+                        if (event.payload?.participationId) {
                             await VoteSagaStatus.update(
                                 { current_state: 'FAILED', last_error: error.message, state_updated_at: new Date() },
-                                { where: { vote_id: event.payload.voteId }, transaction: tx }
+                                { where: { participation_id: event.payload.participationId }, transaction: tx }
                             );
                         }
                         await this.enqueueDeadLetter({

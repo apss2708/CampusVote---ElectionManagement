@@ -126,16 +126,12 @@ export default function VerificationPortal() {
 
           <div className="detail-list">
             <div>
-              <span>Record ID</span>
-              <strong>{vote.voteId}</strong>
+              <span>Ballot ID</span>
+              <strong>{vote.ballotId}</strong>
             </div>
             <div>
-              <span>Recorded at</span>
-              <strong>{vote.timestamp ? new Date(vote.timestamp).toLocaleString() : '—'}</strong>
-            </div>
-            <div>
-              <span>Voting terminal</span>
-              <strong>{vote.terminalId || '—'}</strong>
+              <span>Recorded on</span>
+              <strong>{vote.castDate || '—'}</strong>
             </div>
             <div>
               <span>Election</span>

@@ -1,6 +1,6 @@
 const voteService = require('../../services/voteService.js');
 const reconciliationSaga = require('../../services/reconciliationSaga.service.js');
-const { VotingRecord, VoteNonce, OutboxEvent, DeadLetterEvent } = require('../../models/index.js');
+const { Participation, Ballot, VoteNonce, OutboxEvent, DeadLetterEvent } = require('../../models/index.js');
 
 class VoteContextService {
     async castVote(payload) {
@@ -11,8 +11,12 @@ class VoteContextService {
         return voteService.verifyReceipt(receiptId);
     }
 
-    async getVotingRecord(where = {}, options = {}) {
-        return VotingRecord.findOne({ where, ...options });
+    async getParticipation(where = {}, options = {}) {
+        return Participation.findOne({ where, ...options });
+    }
+
+    async getBallotByReceiptHash(receiptHash, options = {}) {
+        return Ballot.findOne({ where: { receipt_hash: receiptHash }, ...options });
     }
 
     async enqueueVoteSync(payload, transaction = null) {
@@ -28,7 +32,7 @@ class VoteContextService {
     }
 
     getModels() {
-        return { VotingRecord, VoteNonce, OutboxEvent, DeadLetterEvent };
+        return { Participation, Ballot, VoteNonce, OutboxEvent, DeadLetterEvent };
     }
 }
 

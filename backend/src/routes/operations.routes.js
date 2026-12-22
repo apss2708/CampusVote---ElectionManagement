@@ -15,7 +15,7 @@ const { getQualifiedTableName } = require('../contexts/context.config.js');
 
 const router = express.Router();
 const DIALECT = sequelize.getDialect();
-const VOTING_RECORDS_TABLE = getQualifiedTableName('voting_records', DIALECT);
+const PARTICIPATIONS_TABLE = getQualifiedTableName('participations', DIALECT);
 const VOTERS_TABLE = getQualifiedTableName('voters', DIALECT);
 
 router.get('/turnout', authenticate, authorize('admin', 'observer'), async (req, res) => {
@@ -30,8 +30,8 @@ router.get('/turnout', authenticate, authorize('admin', 'observer'), async (req,
             voted AS (
                 SELECT COALESCE(v.district_id::text, 'unknown') AS district_id,
                        COUNT(*)::int AS votes_cast
-                FROM ${VOTING_RECORDS_TABLE} vr
-                JOIN ${VOTERS_TABLE} v ON v.voter_id = vr.voter_id
+                FROM ${PARTICIPATIONS_TABLE} p
+                JOIN ${VOTERS_TABLE} v ON v.voter_id = p.voter_id
                 GROUP BY v.district_id
             )
             SELECT r.district_id,

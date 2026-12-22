@@ -1,5 +1,5 @@
 const express = require('express');
-const { Election, Candidate, VotingRecord, PollApproval, Voter } = require('../models/index.js');
+const { Election, Candidate, Participation, Ballot, PollApproval, Voter } = require('../models/index.js');
 const iotService = require('../services/iotService.js');
 const resultsService = require('../services/resultsService.js');
 const eligibilityService = require('../services/eligibilityService.js');
@@ -11,7 +11,6 @@ const logger = require('../utils/logger.js');
 const { getQualifiedTableName } = require('../contexts/context.config.js');
 
 const router = express.Router();
-const VOTING_RECORDS_TABLE = getQualifiedTableName('voting_records', sequelize.getDialect());
 
 const STATUS_MAP = {
     upcoming: 'PENDING',
@@ -195,15 +194,11 @@ router.get('/:id', async (req, res) => {
             return res.status(404).json({ success: false, error: 'Election not found' });
         }
 
-        const [statsRows] = await sequelize.query(
-            `SELECT
-                COUNT(*)::int AS total_votes,
-                COUNT(DISTINCT voter_id)::int AS unique_voters
-             FROM ${VOTING_RECORDS_TABLE}
-             WHERE election_id = :electionId`,
-            { replacements: { electionId: election.election_id } }
-        );
-        const stats = statsRows?.[0] || { total_votes: 0, unique_voters: 0 };
+        const [totalVotes, uniqueVoters] = await Promise.all([
+            Ballot.count({ where: { election_id: election.election_id } }),
+            Participation.count({ where: { election_id: election.election_id } }),
+        ]);
+        const stats = { total_votes: totalVotes, unique_voters: uniqueVoters };
 
         res.json({
             success: true,
@@ -406,7 +401,7 @@ router.delete('/:id', authenticate, authorize('admin'), csrfProtection, async (r
             });
         }
 
-        const voteCount = await VotingRecord.count({ where: { election_id: election.election_id } });
+        const voteCount = await Participation.count({ where: { election_id: election.election_id } });
         if (voteCount > 0) {
             return res.status(403).json({ success: false, error: 'Cannot delete election with existing votes' });
         }

@@ -165,6 +165,8 @@ describe('Authentication API', () => {
 describe('Vote Casting API', () => {
     let voterToken;
     let voterId;
+    let castReceiptId;
+    let castVoteId;
 
     beforeAll(async () => {
         const register = await request(app)
@@ -216,6 +218,9 @@ describe('Vote Casting API', () => {
             expect(response.status).toBe(201);
             expect(response.body.success).toBe(true);
             expect(response.body).toHaveProperty('voteId');
+            castVoteId = response.body.voteId;
+            castReceiptId = response.body.receipt?.receiptId;
+            expect(castReceiptId).toMatch(/^[A-F0-9]{64}$/);
         }, 30000);
 
         it('should prevent double voting', async () => {
@@ -229,6 +234,35 @@ describe('Vote Casting API', () => {
         }, 30000);
     });
 
+    describe('GET /api/v1/votes/verify/:receiptId', () => {
+        it('verifies a cast ballot receipt without leaking voter or choice', async () => {
+            const response = await request(app)
+                .get(`/api/v1/votes/verify/${castReceiptId}`);
+
+            expect(response.status).toBe(200);
+            expect(response.body.verified).toBe(true);
+            expect(response.body.vote.ballotId).toBe(castVoteId);
+            expect(response.body.vote.electionId).toBe(ELECTION_ID);
+            expect(response.body.vote.castDate).toBeTruthy();
+            // The whole point of the split: verification output must not
+            // contain the voter, the chosen candidate, or a terminal.
+            const serialized = JSON.stringify(response.body);
+            expect(serialized).not.toContain(voterId);
+            expect(serialized).not.toContain(CANDIDATE_ID);
+            expect(serialized).not.toContain(TERMINAL_ID);
+            expect(response.body.vote.candidateId).toBeUndefined();
+            expect(response.body.vote.voterId).toBeUndefined();
+        });
+
+        it('rejects an unknown receipt', async () => {
+            const response = await request(app)
+                .get(`/api/v1/votes/verify/${'f'.repeat(64)}`);
+
+            expect(response.status).toBe(404);
+            expect(response.body.verified).toBe(false);
+        });
+    });
+
     describe('GET /api/v1/votes/status/:voterId/:electionId', () => {
         it('should return voter status', async () => {
             const response = await request(app)
@@ -237,7 +271,7 @@ describe('Vote Casting API', () => {
 
             expect(response.status).toBe(200);
             expect(response.body.hasVoted).toBe(true);
-            expect(response.body.votingRecord).toBeTruthy();
+            expect(response.body.participation).toBeTruthy();
         });
 
         it('rejects unauthenticated status checks', async () => {

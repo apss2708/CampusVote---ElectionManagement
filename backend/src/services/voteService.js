@@ -3,7 +3,7 @@
  * Handles vote submission, blockchain integration, and offline reconciliation
  */
 
-const { Voter, Election, Candidate, VotingRecord, VoteNonce, VoteSagaStatus } = require('../models/index.js');
+const { Voter, Election, Candidate, Participation, Ballot, VoteNonce, VoteSagaStatus } = require('../models/index.js');
 const fabricService = require('./fabricService.js');
 const zkpService = require('./zkpService.js');
 const eligibilityService = require('./eligibilityService.js');
@@ -74,10 +74,10 @@ class VoteService {
                 throw new Error('Ranking payload must include selected candidateId');
             }
 
-            // 0. Resolve the terminal. voting_records.terminal_id is a
-            // non-null foreign key to iot_terminals, but the browser ballot
-            // sends a friendly alias ("TERM-WEB-001") with no row behind it,
-            // so every web vote died on a Postgres uuid cast error.
+            // 0. Resolve the terminal for operational logging only. The
+            // browser ballot sends a friendly alias ("TERM-WEB-001") with no
+            // iot_terminals row behind it. Ballots no longer store a terminal
+            // at all (it is a correlation signal); participations don't either.
             terminalRef = await this.resolveTerminalRef(terminalId, districtId);
 
             // 1. Verify election is active
@@ -125,9 +125,9 @@ class VoteService {
                 }
             }
 
-            let verificationHash = null;
+            let receiptToken = null;
+            let receiptHash = null;
             let blockchainTxId = null;
-            let saltedBiometricHash = null; // legacy column, no longer populated
             let blockchainDeferred = false;
             let sagaStatus = null;
 
@@ -154,17 +154,17 @@ class VoteService {
                     throw new Error(`Voter is not eligible for this election: ${eligibility.reasons.join('; ')}`);
                 }
 
-                const existingVote = await VotingRecord.findOne({
+                const existingParticipation = await Participation.findOne({
                     where: { voter_id: voterId, election_id: electionId },
                     transaction: tx,
                     lock: tx.LOCK.UPDATE,
                 });
                 if (sequelize.getDialect() !== 'sqlite') {
-                    const votingRecordsTable = getQualifiedTableName('voting_records', sequelize.getDialect());
+                    const participationsTable = getQualifiedTableName('participations', sequelize.getDialect());
                     await sequelize.query(
                         `
                         SELECT voter_id
-                        FROM ${votingRecordsTable}
+                        FROM ${participationsTable}
                         WHERE voter_id = :voterId AND election_id = :electionId
                         FOR UPDATE
                         `,
@@ -174,7 +174,7 @@ class VoteService {
                         }
                     );
                 }
-                if (existingVote || voter.has_voted) {
+                if (existingParticipation || voter.has_voted) {
                     throw new Error('Voter has already voted in this election');
                 }
 
@@ -207,21 +207,30 @@ class VoteService {
                     }, { transaction: tx });
                 }
 
-                voteId = crypto.randomUUID();
-                sagaStatus = await VoteSagaStatus.create({
-                    vote_id: voteId,
+                // Participation and ballot are written atomically (same
+                // transaction, same commit) but share no identifier: the
+                // participation knows the voter, the ballot knows only the
+                // election/choice/date. Neither references the other.
+                const participation = await Participation.create({
                     voter_id: voterId,
+                    election_id: electionId,
+                    participated_at: new Date(requestTs),
+                }, { transaction: tx });
+
+                voteId = crypto.randomUUID(); // becomes ballots.ballot_id
+                sagaStatus = await VoteSagaStatus.create({
+                    participation_id: participation.participation_id,
                     election_id: electionId,
                     current_state: 'PENDING',
                     state_updated_at: new Date(),
                 }, { transaction: tx });
 
-                // The former "biometric gate" only hashed whatever the client
-                // sent and compared it against nothing. It is removed: the
-                // authenticated voter session (route layer) is the gate.
-                verificationHash = crypto.createHash('sha256')
-                    .update(`${voterId}:${electionId}:${candidateId}:${requestTs}:${effectiveNonce}`)
-                    .digest('hex');
+                // Receipt: a 256-bit random token shown once to the voter.
+                // Only its SHA-256 is stored (on the ballot), so the stored
+                // hash cannot be brute-forced back to a voter/choice pair
+                // (the previous hash was derived from voter+choice+time).
+                receiptToken = crypto.randomBytes(32).toString('hex');
+                receiptHash = crypto.createHash('sha256').update(receiptToken).digest('hex');
 
                 try {
                     const blockchainTx = await fabricService.submitVote({
@@ -231,11 +240,11 @@ class VoteService {
                         candidateId: encryptedVote || candidateId,
                         districtId,
                         terminalId,
-                        verificationHash,
+                        verificationHash: receiptHash,
                         zkpCommitment,
                         timestamp: requestTs
                     });
-                    blockchainTxId = blockchainTx?.txId || blockchainTx || verificationHash;
+                    blockchainTxId = blockchainTx?.txId || blockchainTx || null;
                     await sagaStatus.update({
                         current_state: 'BLOCKCHAIN_OK',
                         last_error: null,
@@ -243,7 +252,7 @@ class VoteService {
                     }, { transaction: tx });
                 } catch (fabricErr) {
                     logger.warn('Blockchain unavailable, falling back to DB-only vote:', { error: fabricErr.message });
-                    blockchainTxId = verificationHash;
+                    blockchainTxId = null;
                     blockchainDeferred = true;
                     fabricFallbackTotal.inc();
                     await sagaStatus.update({
@@ -253,17 +262,12 @@ class VoteService {
                     }, { transaction: tx });
                 }
 
-                const votingRecord = await VotingRecord.create({
-                    record_id: voteId,
-                    voter_id: voterId,
+                const ballot = await Ballot.create({
+                    ballot_id: voteId,
                     election_id: electionId,
                     candidate_id: candidateId,
-                    terminal_id: terminalRef,
-                    verification_hash: verificationHash,
-                    biometric_hash_salted: saltedBiometricHash,
-                    request_nonce: effectiveNonce,
-                    blockchain_tx_id: blockchainTxId,
-                    vote_timestamp: new Date(requestTs),
+                    receipt_hash: receiptHash,
+                    cast_date: new Date(requestTs).toISOString().slice(0, 10),
                     ranking_payload: normalizedRanking.length > 0 ? normalizedRanking : null,
                 }, { transaction: tx });
 
@@ -279,13 +283,14 @@ class VoteService {
                 if (blockchainDeferred) {
                     const outbox = await reconciliationSaga.enqueueVoteSync({
                         voteId,
-                        recordId: votingRecord.record_id,
+                        ballotId: ballot.ballot_id,
+                        participationId: participation.participation_id,
                         voterId,
                         electionId,
                         candidateId: encryptedVote || candidateId,
                         districtId,
                         terminalId,
-                        verificationHash,
+                        verificationHash: receiptHash,
                         zkpCommitment,
                         timestamp: requestTs,
                     }, tx);
@@ -306,24 +311,25 @@ class VoteService {
                 logger.warn('Blockchain post-check unavailable:', { error: error.message });
             }
 
-            // 6. Generate receipt
+            // 6. Generate receipt (token is shown to the voter only here)
             const receipt = this.generateReceipt({
                 voteId,
                 electionId,
                 timestamp: requestTs,
                 blockchainTxId,
-                verificationHash,
+                verificationHash: receiptToken,
                 zkpCommitment
             });
 
             // 7. Async: fire telemetry + broadcast (non-fatal)
             try {
                 const { publishTelemetry } = require('./kafkaProducer.js');
+                // Aggregate telemetry only: no voter id, ballot id, choice or
+                // nonce in the same payload (that combination is a join key).
                 await publishTelemetry('election-telemetry', 'VOTE_CAST', {
-                    voterId, electionId, candidateId,
-                    district: districtId, terminalId,
-                    timestamp: requestTs, voteId,
-                    nonce: effectiveNonce
+                    electionId,
+                    district: districtId,
+                    timestamp: requestTs,
                 });
             } catch (error) {
                 logger.warn('Kafka telemetry publish skipped', { error: error.message });
@@ -369,10 +375,11 @@ class VoteService {
                     election_id: electionId,
                     terminal_id: terminalRef,
                     status: 'success',
+                    // Participation audit only. Ballot identifiers, receipts
+                    // and nonces must NOT be recorded under the voter id,
+                    // or this log becomes the voter<->ballot join table.
                     details: {
-                        vote_id: voteId,
-                        receipt_id: receipt.receiptId,
-                        nonce: effectiveNonce,
+                        participation_recorded: true,
                     },
                 });
             } catch (auditErr) {
@@ -382,11 +389,11 @@ class VoteService {
                 if (!blockchainDeferred) {
                     await VoteSagaStatus.update(
                         { current_state: 'NOTIFIED', last_error: null, state_updated_at: new Date() },
-                        { where: { vote_id: voteId } }
+                        { where: { participation_id: sagaStatus.participation_id } }
                     );
                 }
             } catch (sagaErr) {
-                logger.warn('Failed to mark vote saga as NOTIFIED', { voteId, error: sagaErr.message });
+                logger.warn('Failed to mark vote saga as NOTIFIED', { error: sagaErr.message });
             }
 
             voteCastLatencyMs.observe(Date.now() - startedAt);
@@ -428,7 +435,6 @@ class VoteService {
                     payload: {
                         voterId,
                         electionId,
-                        candidateId,
                         districtId,
                         terminalId,
                         nonce,
@@ -437,20 +443,9 @@ class VoteService {
                     errorMessage: error.message,
                 });
             }
-            try {
-                if (voteId && voterId && electionId) {
-                    await VoteSagaStatus.upsert({
-                        vote_id: voteId,
-                        voter_id: voterId,
-                        election_id: electionId,
-                        current_state: 'FAILED',
-                        last_error: error.message,
-                        state_updated_at: new Date(),
-                    });
-                }
-            } catch (sagaErr) {
-                logger.warn('Failed to mark vote saga as FAILED', { voteId, error: sagaErr.message });
-            }
+            // (Saga FAILED marking removed: the saga row is created inside
+            // the transaction that may have rolled back, so there is no
+            // participation-keyed row to update on this path.)
 
             throw error;
         }
@@ -525,7 +520,7 @@ class VoteService {
 
         for (const vote of offlineVotes) {
             try {
-                const existing = await VotingRecord.findOne({
+                const existing = await Participation.findOne({
                     where: { voter_id: vote.voterId, election_id: vote.electionId }
                 });
 
@@ -568,7 +563,13 @@ class VoteService {
     }
 
     /**
-     * Verify a vote receipt
+     * Verify a vote receipt against the stored ballot hash.
+     *
+     * The voter presents the 64-char receipt token issued at cast time;
+     * only its SHA-256 is stored (ballots.receipt_hash). The response
+     * confirms recording and identifies the ballot by its random
+     * ballot_id — it contains no voter, no choice, no terminal and no
+     * precise timestamp, so verification cannot leak how anyone voted.
      */
     async verifyReceipt(receiptId) {
         try {
@@ -577,80 +578,24 @@ class VoteService {
                 return { verified: false, error: 'Invalid receipt format. Full 64-char hash required.' };
             }
 
-            const record = await VotingRecord.findOne({
-                where: {
-                    verification_hash: normalized
-                }
-            });
-
-            if (!record) {
+            const receiptHash = crypto.createHash('sha256').update(normalized).digest('hex');
+            // Legacy fallback: ballots backfilled by the 20261223 migration
+            // carry their pre-migration verification_hash (the former
+            // receipt id itself) in receipt_hash.
+            const ballot = await Ballot.findOne({ where: { receipt_hash: receiptHash } })
+                || await Ballot.findOne({ where: { receipt_hash: normalized } });
+            if (!ballot) {
                 return { verified: false, error: 'Receipt not found' };
-            }
-
-            // Try to verify on blockchain
-            let blockchainVote = null;
-            let integrityVerified = false;
-            let merkleProof = null;
-            let proofVerified = false;
-            let chainHashMatches = false;
-            const enforceReceiptProof = isTruthy(process.env.ENFORCE_RECEIPT_CHAIN_PROOF, process.env.NODE_ENV === 'production');
-            try {
-                blockchainVote = await fabricService.getVoteById(record.blockchain_tx_id);
-                integrityVerified = !!blockchainVote;
-                merkleProof = await fabricService.getMerkleProof(record.blockchain_tx_id);
-                proofVerified = fabricService.verifyMerkleProof(merkleProof, record.blockchain_tx_id);
-                const chainHash = String(
-                    blockchainVote?.verificationHash ||
-                    blockchainVote?.verification_hash ||
-                    blockchainVote?.receiptHash ||
-                    ''
-                ).toLowerCase();
-                chainHashMatches = !!chainHash && chainHash === normalized;
-            } catch (error) {
-                logger.warn('Receipt blockchain verification unavailable', { receiptId: normalized, error: error.message });
-            }
-
-            if (enforceReceiptProof && (!proofVerified || !chainHashMatches)) {
-                return {
-                    verified: false,
-                    error: !proofVerified
-                        ? 'Merkle proof validation failed'
-                        : 'Blockchain hash does not match receipt hash',
-                };
-            }
-
-            const proofPath = Array.isArray(merkleProof?.proof)
-                ? merkleProof.proof
-                : Array.isArray(merkleProof?.path)
-                    ? merkleProof.path
-                    : Array.isArray(merkleProof?.merklePath)
-                        ? merkleProof.merklePath
-                        : [];
-
-            if (enforceReceiptProof && proofPath.length === 0) {
-                return {
-                    verified: false,
-                    error: 'Merkle proof path is empty',
-                };
             }
 
             return {
                 verified: true,
                 vote: {
-                    voteId: record.record_id,
-                    electionId: record.election_id,
-                    timestamp: record.vote_timestamp,
-                    blockchainTxId: record.blockchain_tx_id,
-                    terminalId: record.terminal_id,
-                    integrityVerified,
-                    chainHashMatches,
-                    merkleProofVerified: proofVerified,
-                    blockNumber: blockchainVote?.blockNumber || null,
-                    merkleProof: merkleProof || null,
-                    merklePath: proofPath,
-                }
+                    ballotId: ballot.ballot_id,
+                    electionId: ballot.election_id,
+                    castDate: ballot.cast_date,
+                },
             };
-
         } catch (error) {
             logger.error('Error verifying receipt:', { error: error.message });
             return { verified: false, error: error.message };

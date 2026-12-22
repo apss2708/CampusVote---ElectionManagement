@@ -251,22 +251,6 @@ const ensureSchemaCompatibility = async () => {
         type: Sequelize.UUID,
         allowNull: true,
     });
-    await ensureColumn('voting_records', 'biometric_hash_salted', {
-        type: Sequelize.STRING(64),
-        allowNull: true,
-    });
-    await ensureColumn('voting_records', 'candidate_id', {
-        type: Sequelize.UUID,
-        allowNull: true,
-    });
-    await ensureColumn('voting_records', 'request_nonce', {
-        type: Sequelize.STRING(128),
-        allowNull: true,
-    });
-    await ensureColumn('voting_records', 'ranking_payload', {
-        type: Sequelize.JSON,
-        allowNull: true,
-    });
     await ensureColumn('elections', 'eligibility_rules', {
         type: Sequelize.JSON,
         allowNull: true,
@@ -411,9 +395,9 @@ const ensureSchemaCompatibility = async () => {
         }
     };
 
-    await addIndexIfMissing('voting_records', ['voter_id', 'election_id'], {
+    await addIndexIfMissing('participations', ['voter_id', 'election_id'], {
         unique: true,
-        name: 'voting_records_voter_election_unique_idx',
+        name: 'participations_voter_election_unique_idx',
     });
     await addIndexIfMissing('voters', ['email'], {
         unique: true,
@@ -423,12 +407,12 @@ const ensureSchemaCompatibility = async () => {
         unique: true,
         name: 'voters_roll_number_unique_idx',
     });
-    await addIndexIfMissing('voting_records', ['verification_hash'], {
+    await addIndexIfMissing('ballots', ['receipt_hash'], {
         unique: dialect !== 'sqlite',
-        name: 'voting_records_verification_hash_idx',
+        name: 'ballots_receipt_hash_idx',
     });
-    await addIndexIfMissing('voting_records', ['election_id', 'vote_timestamp'], {
-        name: 'voting_records_election_time_idx',
+    await addIndexIfMissing('ballots', ['election_id', 'candidate_id'], {
+        name: 'ballots_election_candidate_idx',
     });
     await addIndexIfMissing('vote_nonces', ['voter_id', 'election_id', 'nonce'], {
         unique: true,
@@ -845,7 +829,8 @@ const ensureSchemaCompatibility = async () => {
                 'polling_booths',
             ],
             vote: [
-                'voting_records',
+                'participations',
+                'ballots',
                 'vote_nonces',
                 'outbox_events',
                 'dead_letter_events',
@@ -949,7 +934,7 @@ const ensureContextSchemas = async () => {
  *   1. districts - District is registered *after* Voter/Candidate in
  *      models/index.js, but those tables carry FKs to it, so it has to
  *      exist before the full sync runs.
- *   2. iot_terminals — has no Sequelize model at all, yet voting_records
+ *   2. iot_terminals — has no Sequelize model at all, yet ballots
  *      declares a foreign key to it.
  *   3. admin_users - registered even later (8th), while elections, students
  *      and most assignment tables already reference it.

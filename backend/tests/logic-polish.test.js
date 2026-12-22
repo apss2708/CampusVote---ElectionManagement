@@ -4,7 +4,7 @@ jest.mock('../src/models/index.js', () => ({
     Candidate: {
         findAll: jest.fn(),
     },
-    VotingRecord: {
+    Ballot: {
         findAll: jest.fn(),
     },
     District: {
@@ -12,7 +12,7 @@ jest.mock('../src/models/index.js', () => ({
     },
 }));
 
-const { Candidate, VotingRecord } = require('../src/models/index.js');
+const { Candidate, Ballot } = require('../src/models/index.js');
 const eligibilityService = require('../src/services/eligibilityService.js');
 const fabricService = require('../src/services/fabricService.js');
 const runoffService = require('../src/services/runoffService.js');
@@ -107,7 +107,7 @@ describe('Logic Polish - Remaining 5%', () => {
                 { candidate_id: 'cand-c' },
             ]);
 
-            VotingRecord.findAll.mockResolvedValue([
+            Ballot.findAll.mockResolvedValue([
                 { ranking_payload: ['cand-a', 'cand-b', 'cand-c'], candidate_id: 'cand-a' },
                 { ranking_payload: ['cand-a', 'cand-b', 'cand-c'], candidate_id: 'cand-a' },
                 { ranking_payload: ['cand-a', 'cand-b', 'cand-c'], candidate_id: 'cand-a' },

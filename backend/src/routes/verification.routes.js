@@ -4,7 +4,7 @@ const {
     BoothSession,
     Election,
     Voter,
-    VotingRecord,
+    Participation,
     VoteAttempt,
     ManualOverrideRequest,
     CustodyEvent,
@@ -176,7 +176,7 @@ router.post('/biometric', authenticate, authorize('admin', 'supervisor'), csrfPr
             });
         }
 
-        const existingVote = await VotingRecord.findOne({
+        const existingVote = await Participation.findOne({
             where: {
                 election_id: session.election_id,
                 voter_id: voter.voter_id,

@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const fabricService = require('../services/fabricService.js');
-const { Voter, VotingRecord, Election } = require('../models/index.js');
+const { Voter, Participation, Ballot, Election } = require('../models/index.js');
 const { voteLimiter, resultsLimiter, verifyLimiter } = require('../middleware/rateLimit.middleware.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const { validateVoteCast, handleValidationErrors } = require('../middleware/validation.middleware.js');
@@ -167,7 +167,7 @@ router.get('/status/:voterId/:electionId', authenticate, async (req, res) => {
             });
         }
 
-        const votingRecord = await VotingRecord.findOne({
+        const participation = await Participation.findOne({
             where: { voter_id: voterId, election_id: electionId },
         });
 
@@ -183,10 +183,9 @@ router.get('/status/:voterId/:electionId', authenticate, async (req, res) => {
         res.json({
             voterId,
             electionId,
-            hasVoted: voter.has_voted,
-            votingRecord: votingRecord ? {
-                voteTimestamp: votingRecord.vote_timestamp,
-                blockchainTxId: votingRecord.blockchain_tx_id,
+            hasVoted: voter.has_voted || !!participation,
+            participation: participation ? {
+                participatedAt: participation.participated_at,
             } : null,
             blockchainStatus,
         });
@@ -231,7 +230,7 @@ router.get('/results/:electionId', resultsLimiter, async (req, res) => {
                 electionId,
                 error: ledgerErr.message,
             });
-            const rows = await VotingRecord.findAll({
+            const rows = await Ballot.findAll({
                 attributes: [
                     'candidate_id',
                     [require('sequelize').fn('COUNT', require('sequelize').col('candidate_id')), 'vote_count'],
@@ -246,7 +245,7 @@ router.get('/results/:electionId', resultsLimiter, async (req, res) => {
         // Get election details from database
         const election = await Election.findByPk(electionId);
 
-        const totalVotesCast = await VotingRecord.count({ where: { election_id: electionId } });
+        const totalVotesCast = await Ballot.count({ where: { election_id: electionId } });
 
         const payload = {
             election: election ? {

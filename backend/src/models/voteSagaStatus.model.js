@@ -8,14 +8,13 @@ const VoteSagaStatus = sequelize.define('vote_saga_status', {
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true,
     },
-    vote_id: {
+    // Keyed by participation (voter+election), never by ballot: the saga
+    // tracks sync state for a participation record and must not become a
+    // voter<->ballot join path.
+    participation_id: {
         type: DataTypes.UUID,
         allowNull: false,
         unique: true,
-    },
-    voter_id: {
-        type: DataTypes.UUID,
-        allowNull: false,
     },
     election_id: {
         type: DataTypes.UUID,

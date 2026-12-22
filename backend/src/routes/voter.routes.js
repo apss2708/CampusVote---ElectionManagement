@@ -1,7 +1,7 @@
 const express = require('express');
 const { Op } = require('sequelize');
 const crypto = require('crypto');
-const { Voter, VotingRecord, Election } = require('../models/index.js');
+const { Voter, Participation, Election } = require('../models/index.js');
 const { sequelize } = require('../db/index.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const AuditLog = require('../models/auditLog.model.js');
@@ -213,13 +213,15 @@ router.get('/:voterId/voting-history', authenticate, async (req, res) => {
             });
         }
 
-        const votingHistory = await VotingRecord.findAll({
+        // Participation history only — by construction it cannot
+        // contain (or be joined to) ballot choices.
+        const votingHistory = await Participation.findAll({
             where: { voter_id: voterId },
             include: [{
                 model: Election,
                 attributes: ['election_id', 'name', 'election_type', 'start_date', 'end_date'],
             }],
-            order: [['voted_at', 'DESC']],
+            order: [['participated_at', 'DESC']],
         });
 
         res.json({

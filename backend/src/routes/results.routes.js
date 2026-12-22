@@ -1,5 +1,5 @@
 const express = require('express');
-const { Election, Candidate, VotingRecord, Student } = require('../models/index.js');
+const { Election, Candidate, Ballot, Student } = require('../models/index.js');
 const fabricService = require('../services/fabricService.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const { resultsLimiter } = require('../middleware/rateLimit.middleware.js');
@@ -10,7 +10,7 @@ const runoffService = require('../services/runoffService.js');
 const router = express.Router();
 
 /**
- * Count ballots per candidate straight from voting_records.
+ * Count ballots per candidate straight from ballots.
  *
  * Fabric is the configured source of truth when a network is reachable, but
  * when it is unavailable the previous code left `results` as an empty array,
@@ -20,7 +20,7 @@ const router = express.Router();
  * @returns {Promise<Array<{candidateId: string, voteCount: number}>>}
  */
 const tallyFromDatabase = async (electionId) => {
-    const rows = await VotingRecord.findAll({
+    const rows = await Ballot.findAll({
         attributes: [
             'candidate_id',
             [require('sequelize').fn('COUNT', require('sequelize').col('candidate_id')), 'vote_count'],
@@ -127,7 +127,7 @@ router.get('/:electionId', resultsLimiter, async (req, res) => {
         }
 
         // Fetch results from the ledger when reachable, otherwise count the
-        // ballots actually recorded in voting_records. Leaving this as an
+        // ballots actually recorded in ballots. Leaving this as an
         // empty array on failure reported 0 votes for every candidate.
         let results = [];
         let source = 'ledger';
@@ -164,7 +164,7 @@ router.get('/:electionId', resultsLimiter, async (req, res) => {
             winner = candidatesWithVotes[0];
         }
 
-        // Electorate = the seeded student roll; ballots cast = voting_records.
+        // Electorate = the seeded student roll; ballots cast = ballots.
         // Both were previously hardcoded to null, so the public page could
         // never show a turnout figure even when the numbers existed.
         const totalVotesCast = candidatesWithVotes.reduce((sum, c) => sum + (c.voteCount || 0), 0);

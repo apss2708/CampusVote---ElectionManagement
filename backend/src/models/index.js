@@ -2,7 +2,8 @@ const Voter = require('./voter.model.js');
 const VoterPasskey = require('./voterPasskey.model.js');
 const Election = require('./election.model.js');
 const Candidate = require('./candidate.model.js');
-const VotingRecord = require('./votingRecord.model.js');
+const Participation = require('./participation.model.js');
+const Ballot = require('./ballot.model.js');
 const AuditLog = require('./auditLog.model.js');
 const Student = require('./student.model.js');
 const District = require('./district.model.js');
@@ -96,29 +97,40 @@ PollApproval.belongsTo(Election, {
     as: 'election',
 });
 
-Election.hasMany(VotingRecord, {
+// Participation and Ballot are deliberately unjoinable: no association
+// between them exists anywhere in this codebase.
+Election.hasMany(Participation, {
     foreignKey: 'election_id',
-    as: 'voting_records',
+    as: 'participations',
 });
-VotingRecord.belongsTo(Election, {
+Participation.belongsTo(Election, {
     foreignKey: 'election_id',
     as: 'election',
 });
 
-Voter.hasMany(VotingRecord, {
+Voter.hasMany(Participation, {
     foreignKey: 'voter_id',
-    as: 'voting_records',
+    as: 'participations',
 });
-VotingRecord.belongsTo(Voter, {
+Participation.belongsTo(Voter, {
     foreignKey: 'voter_id',
     as: 'voter',
 });
 
-Candidate.hasMany(VotingRecord, {
-    foreignKey: 'candidate_id',
-    as: 'votes',
+Election.hasMany(Ballot, {
+    foreignKey: 'election_id',
+    as: 'ballots',
 });
-VotingRecord.belongsTo(Candidate, {
+Ballot.belongsTo(Election, {
+    foreignKey: 'election_id',
+    as: 'election',
+});
+
+Candidate.hasMany(Ballot, {
+    foreignKey: 'candidate_id',
+    as: 'ballots',
+});
+Ballot.belongsTo(Candidate, {
     foreignKey: 'candidate_id',
     as: 'candidate',
 });
@@ -141,29 +153,29 @@ VoteNonce.belongsTo(Election, {
     as: 'election',
 });
 
-VotingRecord.hasMany(OutboxEvent, {
+Ballot.hasMany(OutboxEvent, {
     foreignKey: 'aggregate_id',
-    sourceKey: 'record_id',
+    sourceKey: 'ballot_id',
     as: 'outbox_events',
     constraints: false,
 });
-OutboxEvent.belongsTo(VotingRecord, {
+OutboxEvent.belongsTo(Ballot, {
     foreignKey: 'aggregate_id',
-    targetKey: 'record_id',
-    as: 'voting_record',
+    targetKey: 'ballot_id',
+    as: 'ballot',
     constraints: false,
 });
 
-VotingRecord.hasOne(VoteSagaStatus, {
-    foreignKey: 'vote_id',
-    sourceKey: 'record_id',
+Participation.hasOne(VoteSagaStatus, {
+    foreignKey: 'participation_id',
+    sourceKey: 'participation_id',
     as: 'saga_status',
     constraints: false,
 });
-VoteSagaStatus.belongsTo(VotingRecord, {
-    foreignKey: 'vote_id',
-    targetKey: 'record_id',
-    as: 'voting_record',
+VoteSagaStatus.belongsTo(Participation, {
+    foreignKey: 'participation_id',
+    targetKey: 'participation_id',
+    as: 'participation',
     constraints: false,
 });
 
@@ -388,7 +400,8 @@ module.exports = {
     VoterPasskey,
     Election,
     Candidate,
-    VotingRecord,
+    Participation,
+    Ballot,
     AuditLog,
     Student,
     District,

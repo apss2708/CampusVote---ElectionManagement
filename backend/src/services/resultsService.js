@@ -3,7 +3,7 @@
  * Handles vote tallying, results calculation, and reporting
  */
 
-const { Election, Candidate, VotingRecord } = require('../models/index.js');
+const { Election, Candidate, Participation } = require('../models/index.js');
 const fabricService = require('./fabricService');
 const logger = require('../utils/logger');
 
@@ -228,7 +228,7 @@ class ResultsService {
       const results = latestResult.metadata.results;
 
       // Get total voter count
-      const totalVoters = await VotingRecord.count({
+      const totalVoters = await Participation.count({
         where: { election_id: electionId }
       });
 

@@ -1,4 +1,4 @@
-const { Candidate, VotingRecord } = require('../models/index.js');
+const { Candidate, Ballot } = require('../models/index.js');
 
 const normalizeCandidateId = (value) => String(value || '').trim();
 
@@ -20,12 +20,12 @@ class RunoffService {
             return { mode, rounds: [], winner: null, eliminated: [] };
         }
 
-        const votingRecords = await VotingRecord.findAll({
+        const ballotRows = await Ballot.findAll({
             where: { election_id: election.election_id },
-            order: [['vote_timestamp', 'ASC']],
+            order: [['cast_date', 'ASC']],
         });
 
-        const ballots = votingRecords.map((record) => {
+        const ballots = ballotRows.map((record) => {
             const ranked = Array.isArray(record.ranking_payload) && record.ranking_payload.length > 0
                 ? record.ranking_payload
                 : [record.candidate_id];
