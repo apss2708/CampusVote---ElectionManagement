@@ -367,6 +367,17 @@ describe('HttpOnly cookie session', () => {
     });
 });
 
+describe('GET /ready', () => {
+    it('reports real dependency checks (no secrets in body)', async () => {
+        const response = await request(app).get('/ready');
+
+        expect(response.status).toBe(200);
+        expect(response.body.status).toBe('ready');
+        expect(response.body.checks.postgres).toBe(true);
+        expect(JSON.stringify(response.body)).not.toMatch(/password|secret|token/i);
+    });
+});
+
 describe('Mock blockchain route (removed)', () => {
     it('POST /api/blockchain/query is no longer mounted', async () => {
         const response = await request(app)

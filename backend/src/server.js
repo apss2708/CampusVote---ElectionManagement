@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const dotenv = require('dotenv');
-const { initializeDatabases, closeDatabases } = require('./db/index.js');
+const { initializeDatabases, closeDatabases, sequelize, mongoose, redisClient } = require('./db/index.js');
 
 // Load environment variables
 dotenv.config();
@@ -91,11 +91,39 @@ app.get('/health', (req, res) => {
     });
 });
 
-app.get('/ready', (req, res) => {
-    res.json({
-        status: 'ready',
+app.get('/ready', async (req, res) => {
+    // Readiness = mandatory dependencies actually reachable. Postgres is
+    // always mandatory; MongoDB/Redis are mandatory only when configured
+    // via env (production deployments set them). Booleans only — no
+    // connection strings or internals in the body.
+    const checks = { postgres: false };
+    try {
+        await sequelize.authenticate();
+        checks.postgres = true;
+    } catch { /* reported below */ }
+
+    const mongoConfigured = Boolean(process.env.MONGODB_URI) || process.env.NODE_ENV === 'production';
+    if (mongoConfigured) {
+        checks.mongodb = mongoose.connection.readyState === 1;
+    }
+
+    if (process.env.REDIS_URL && redisClient) {
+        try {
+            checks.redis = (await redisClient.ping()) === 'PONG';
+        } catch {
+            checks.redis = false;
+        }
+    }
+
+    const ready = checks.postgres
+        && (checks.mongodb === undefined || checks.mongodb)
+        && (checks.redis === undefined || checks.redis);
+
+    res.status(ready ? 200 : 503).json({
+        status: ready ? 'ready' : 'not_ready',
         timestamp: new Date().toISOString(),
         service: 'election-management-api',
+        checks,
     });
 });
 

@@ -60,6 +60,13 @@ const auditLogSchema = new mongoose.Schema({
 
 // Indexes for efficient querying
 auditLogSchema.index({ event_type: 1, timestamp: -1 });
+
+// Defense in depth: scrub credential-looking keys from details/metadata
+// before anything reaches the audit collection, regardless of caller.
+const { redactValue } = require('../utils/redact.js');
+auditLogSchema.pre('validate', function scrubDetails() {
+    if (this.details) this.details = redactValue(this.details);
+});
 auditLogSchema.index({ user_id: 1, timestamp: -1 });
 auditLogSchema.index({ election_id: 1, timestamp: -1 });
 auditLogSchema.index({ timestamp: -1 });

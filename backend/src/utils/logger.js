@@ -1,9 +1,21 @@
 const winston = require('winston');
+const { redactValue } = require('./redact.js');
+
+// Redact credential-looking keys from every log record's metadata before
+// serialization (the timestamp/level/message fields are unaffected).
+const redactedMeta = winston.format((info) => {
+    for (const key of Object.keys(info)) {
+        if (key === 'timestamp' || key === 'level' || key === 'message') continue;
+        info[key] = redactValue(info[key]);
+    }
+    return info;
+});
 
 const logger = winston.createLogger({
     level: process.env.LOG_LEVEL || 'info',
     format: winston.format.combine(
         winston.format.timestamp(),
+        redactedMeta(),
         winston.format.json()
     ),
     transports: [
