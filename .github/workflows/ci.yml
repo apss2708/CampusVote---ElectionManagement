@@ -74,9 +74,9 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      # Audit is report-only until existing advisories are triaged
-      # (xlsx, ws, mongoose/sequelize majors). Tighten to a hard gate
-      # once `npm audit` is clean at --audit-level=high.
-      - name: Dependency audit (report only)
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high || true
+      # High/critical findings fail CI. Packages listed in
+      # scripts/audit-exceptions.json are excepted with a written
+      # justification (docs/security/audit-exceptions.md) and an
+      # expiry date; expired exceptions fail the gate.
+      - name: Dependency audit gate (high/critical)
+        run: node scripts/check-audit.js

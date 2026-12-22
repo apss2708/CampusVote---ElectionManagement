@@ -1,0 +1,26 @@
+# Dependency audit exceptions
+
+CI runs `node scripts/check-audit.js`, which fails on any HIGH or
+CRITICAL production-dependency vulnerability (`npm audit --omit=dev`)
+unless the package has an exception below with a future expiry.
+Expired exceptions fail CI — renew after re-review or remove the
+dependency. Machine-readable list: `scripts/audit-exceptions.json`.
+
+| Package | Severity | Why excepted | Mitigation in place | Expires |
+|---|---|---|---|---|
+| `fabric-network` (+ `fabric-common`, `fabric-protos`, `@grpc/grpc-js`, `jsrsasign`) | high/critical | Fix is the 1.4.20 major rewrite of an unmaintained SDK line | Integration disabled by default (`FABRIC_ENABLED` unset); SDK + circuit breaker lazy-required only when enabled; no ledger calls in deployed path | 2027-06-23 |
+| `tar` | high | Transitive via `sqlite3`/`node-gyp`; fix needs tar 8 major upstream | Build-time only (install-script extraction); application code never invokes it | 2027-06-23 |
+| `xlsx` (SheetJS) | high | No fixed version published to npm (fixes ship outside the registry) | Client-side only, parsing files explicitly chosen by a signed-in admin; never parsed server-side | 2027-06-23 |
+
+Resolved rather than excepted (2026-12-22): `mongoose` 8→9 and
+`mongodb` driver (critical SRV-redirect advisories), `react-router`
+6→7 (high), and the in-range `npm audit fix` set (`ws`, `body-parser`,
+`brace-expansion`, `http-cache-semantics`, `ip-address`,
+`proxy-addr`, …). Unused direct dependencies (`nodemailer`, `pdfkit`,
+`crypto-js`, `@simplewebauthn/server`, `pg-hstore`) were removed from
+the backend manifest instead of being excepted.
+
+Review procedure at expiry: re-run the audit, attempt the upgrade in
+a branch with the full test suite + frontend build, and either land
+the upgrade or renew the exception with a fresh written justification
+and a new expiry (≤ 6 months).

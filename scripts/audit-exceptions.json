@@ -1,0 +1,37 @@
+[
+  {
+    "package": "fabric-network",
+    "reason": "Opt-in ledger SDK (2.2 line unmaintained; fix is the 1.4.20 major rewrite). Integration is disabled by default (FABRIC_ENABLED unset) and the SDK is lazy-required, so no ledger code executes in the deployed path. Review: upgrade, remove the integration, or renew with evidence it stays unreachable.",
+    "expires": "2027-06-23"
+  },
+  {
+    "package": "fabric-common",
+    "reason": "Transitive via fabric-network; same disposition as the fabric-network exception above (disabled by default, lazy-loaded).",
+    "expires": "2027-06-23"
+  },
+  {
+    "package": "fabric-protos",
+    "reason": "Transitive via fabric-network; same disposition as the fabric-network exception above (disabled by default, lazy-loaded).",
+    "expires": "2027-06-23"
+  },
+  {
+    "package": "@grpc/grpc-js",
+    "reason": "Transitive via fabric-network; same disposition as the fabric-network exception above (disabled by default, lazy-loaded).",
+    "expires": "2027-06-23"
+  },
+  {
+    "package": "jsrsasign",
+    "reason": "Transitive via fabric-network (critical advisories); same disposition as the fabric-network exception above (disabled by default, lazy-loaded, no signing performed in the deployed path).",
+    "expires": "2027-06-23"
+  },
+  {
+    "package": "tar",
+    "reason": "Build-time only: transitive via sqlite3/node-gyp install scripts; never invoked at runtime by application code. Fix requires the tar 8 major through node-gyp/sqlite3. Review when upstream supports it.",
+    "expires": "2027-06-23"
+  },
+  {
+    "package": "xlsx",
+    "reason": "SheetJS publishes fixes only outside the npm registry (no fixed npm version exists). Usage is client-side parsing of spreadsheet files explicitly selected by a signed-in admin in StudentManagement; no server-side parsing. Review: replace with a maintained parser or self-host a fixed SheetJS build.",
+    "expires": "2027-06-23"
+  }
+]
