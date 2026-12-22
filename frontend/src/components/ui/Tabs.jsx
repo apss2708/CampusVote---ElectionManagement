@@ -3,6 +3,8 @@
  * From DESIGN.md
  */
 
+import Badge from './Badge.jsx';
+
 const Tabs = ({ 
   tabs, 
   activeTab, 

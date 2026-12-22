@@ -13,7 +13,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Shield, Lock } from 'lucide-react'
 import { 
-  Button, Input, Card, Alert, Badge, Tabs 
+  Button, Input, Card, Alert, Tabs 
 } from './ui'
 
 export default function LoginPage() {
@@ -184,7 +184,7 @@ export default function LoginPage() {
                     />
 
                     <AnimatePresence mode="wait">
-                      <form 
+                      <motion.form
                         key={`form-${voterMethod}`}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -276,7 +276,7 @@ export default function LoginPage() {
                             ? 'Authenticating...' 
                             : 'Sign In'}
                         </Button>
-                      </form>
+                      </motion.form>
                     </AnimatePresence>
                   </motion.div>
                 ) : (

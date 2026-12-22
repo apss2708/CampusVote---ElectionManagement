@@ -6,6 +6,15 @@ import react from 'eslint-plugin-react';
 export default [
   { ignores: ['dist'] },
   {
+    // vite.config.js runs in Node, not the browser.
+    files: ['vite.config.js'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: globals.node,
+      sourceType: 'module',
+    },
+  },
+  {
     files: ['**/*.{js,jsx}'],
     languageOptions: {
       ecmaVersion: 2020,

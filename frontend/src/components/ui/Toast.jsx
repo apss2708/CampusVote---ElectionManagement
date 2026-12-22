@@ -3,7 +3,7 @@
  * From DESIGN.md
  */
 
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback } from 'react';
 
 const ToastContext = createContext(null);
 
@@ -58,7 +58,7 @@ export function ToastProvider({ children }) {
   );
 }
 
-function Toast({ id, message, title, type = 'info', duration = 5000, onDismiss }) {
+function Toast({ message, title, type = 'info', onDismiss }) {
   const variants = {
     info: 'cv-toast cv-toast-info',
     success: 'cv-toast cv-toast-success',

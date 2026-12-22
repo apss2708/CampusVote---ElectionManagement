@@ -3,8 +3,6 @@
  * Provides consistent loading states across the ElectionOS UI
  */
 
-import { motion } from 'framer-motion'
-
 export function SkeletonText({ className = '', lines = 3 }) {
   return (
     <div className={`skeleton-text ${className}`}>

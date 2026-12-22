@@ -6,7 +6,7 @@
  *   showToast({ message: 'Saved successfully', type: 'success' })
  */
 
-import { createContext, useContext, useState, useCallback, useEffect } from 'react'
+import { createContext, useContext, useState, useCallback } from 'react';
 
 const ToastContext = createContext(null)
 
@@ -65,7 +65,7 @@ export function useToast() {
 
 export default ToastProvider
 
-function Toast({ id, message, type = 'info', duration = 5000, onDismiss }) {
+function Toast({ message, type = 'info', onDismiss }) {
   const variants = {
     info: 'bg-cv-surface-1 border border-cv-line-strong shadow-md text-cv-ink',
     success: 'bg-cv-success-50 border border-cv-success-200 text-cv-success-700',

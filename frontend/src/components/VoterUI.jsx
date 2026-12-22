@@ -5,7 +5,6 @@ import { castVote as submitVote, getVoterStatus, raiseSOS } from '../api/votes.j
 import { consumeBallotToken } from '../api/ballots.js'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FadeInUp, StaggerContainer, StaggerItem, AnimatedButton } from './AnimationWrapper'
-import { SkeletonCard, SkeletonText, SkeletonStat, EmptyState } from './SkeletonLoading'
 const LOCALES = [
   { code: 'en', lang: 'en-IN', label: 'EN', name: 'English' },
   { code: 'hi', lang: 'hi-IN', label: 'हि', name: 'Hindi' },

@@ -29,7 +29,7 @@ const Table = ({
   }
 
   return (
-    <div className={`cv-table-wrapper ${className}`} {...props}>
+    <div className={`cv-table-wrapper ${hover ? 'cv-table-hover' : ''} ${className}`} {...props}>
       <table className="cv-table">
         <thead>
           <tr>

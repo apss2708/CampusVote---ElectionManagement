@@ -133,7 +133,7 @@ export default function SignupPage() {
             <ul style={{ marginTop: '8px', paddingLeft: '20px', fontSize: '0.9rem' }}>
               <li>Admin approval of your eligibility (1–2 business days).</li>
               <li>Complete biometric registration at a campus kiosk.</li>
-              <li>You'll receive an email when your account is fully activated.</li>
+              <li>You&apos;ll receive an email when your account is fully activated.</li>
             </ul>
           </div>
           <button className="button button--primary" style={{ width: '100%' }} onClick={() => navigate('/login')}>
@@ -224,7 +224,7 @@ export default function SignupPage() {
                   style={{ padding: '14px 18px', borderRadius: '12px' }}
                 />
                 <div style={{ marginTop: '8px', fontSize: '0.8rem', color: 'var(--cv-ink-soft)' }}>
-                  Must match a roll number on your institution's student list.
+                  Must match a roll number on your institution&apos;s student list.
                   {' '}The seeded roll covers <strong>STU0001 – STU0100</strong>.
                 </div>
               </div>
@@ -260,7 +260,7 @@ export default function SignupPage() {
                 />
               </div>
               <div className="surface-note surface-note--info">
-                Your campus district is assigned automatically from your institution's
+                Your campus district is assigned automatically from your institution&apos;s
                 configuration — no extra details needed.
               </div>
             </motion.div>

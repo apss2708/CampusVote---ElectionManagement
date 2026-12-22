@@ -1,7 +1,7 @@
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFormState } from '../context/FormContext.jsx';
-import { Users, UserPlus, RefreshCw, Trash2, Edit2, Search, Upload } from 'lucide-react';
+import { UserPlus, RefreshCw, Trash2, Edit2, Search, Upload } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { 
   getStudents, 
@@ -12,9 +12,6 @@ import {
   importStudents,
 } from '../api/student.js';
 import { isAdminSession } from '../api/auth.js';
-
-// API origin used for REST calls in this module.
-const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 export default function StudentManagement() {
   const navigate = useNavigate();

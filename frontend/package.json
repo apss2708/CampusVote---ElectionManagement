@@ -23,10 +23,12 @@
   "devDependencies": {
     "@eslint/compat": "^2.0.3",
     "@eslint/eslintrc": "^3.3.5",
-    "@eslint/js": "^10.0.1",
+    "@eslint/js": "^8.57.1",
     "@vitejs/plugin-react": "^4.2.0",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "globals": "^17.4.0",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^4.6.2",
+    "globals": "^13.24.0",
     "vite": "^5.1.0"
   }
 }

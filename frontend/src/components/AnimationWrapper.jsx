@@ -1,4 +1,4 @@
-import { motion, useMotionValue, useTransform, animate, useSpring } from 'framer-motion'
+import { motion, animate } from 'framer-motion'
 import { useEffect, useRef } from 'react'
 
 /**
@@ -55,7 +55,7 @@ export const StaggerItem = ({ children, y = 20 }) => (
 /**
  * AnimatedCounter - Numbers that count up on view
  */
-export const AnimatedCounter = ({ value, duration = 2, decimals = 0, suffix = '', prefix = '' }) => {
+export const AnimatedCounter = ({ value, decimals = 0, suffix = '', prefix = '' }) => {
   const nodeRef = useRef()
 
   useEffect(() => {

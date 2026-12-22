@@ -1,5 +1,3 @@
-import { api } from './client.js';
-
 /**
  * ML fraud-analysis endpoints lived on a separate Python proxy that is not
  * part of this deployment (no backend route exists under /api/ml), so the

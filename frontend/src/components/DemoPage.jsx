@@ -1,13 +1,11 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { 
-  FadeInUp, 
   StaggerContainer, 
   StaggerItem, 
   AnimatedCounter, 
-  AnimatedButton, 
-  SlideInHorizontal 
+  AnimatedButton 
 } from './AnimationWrapper.jsx'
 import { Menu, X, Shield, BarChart3, Fingerprint } from 'lucide-react'
 

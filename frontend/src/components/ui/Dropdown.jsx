@@ -3,7 +3,7 @@
  * From DESIGN.md
  */
 
-import { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const Dropdown = ({ 
