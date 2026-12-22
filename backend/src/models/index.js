@@ -3,6 +3,7 @@ const VoterPasskey = require('./voterPasskey.model.js');
 const Election = require('./election.model.js');
 const Candidate = require('./candidate.model.js');
 const Participation = require('./participation.model.js');
+const RevokedToken = require('./revokedToken.model.js');
 const Ballot = require('./ballot.model.js');
 const AuditLog = require('./auditLog.model.js');
 const Student = require('./student.model.js');
@@ -402,6 +403,7 @@ module.exports = {
     Candidate,
     Participation,
     Ballot,
+    RevokedToken,
     AuditLog,
     Student,
     District,

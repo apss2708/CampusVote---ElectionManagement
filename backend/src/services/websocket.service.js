@@ -35,7 +35,12 @@ const initWebSocketServer = (server) => {
         path: '/ws',
         verifyClient: (info, cb) => {
             const token = tokenFromRequest(info.req);
-            if (!token || isTokenRevoked(token)) {
+            if (!token) {
+                return cb(false, 401, 'Authentication required');
+            }
+            // Revocation is DB-backed (async); resolve then decide.
+            isTokenRevoked(token).then((revoked) => {
+            if (revoked) {
                 return cb(false, 401, 'Authentication required');
             }
             try {
@@ -48,6 +53,7 @@ const initWebSocketServer = (server) => {
             } catch {
                 return cb(false, 401, 'Invalid token');
             }
+            }).catch(() => cb(false, 401, 'Authentication required'));
         },
     });
 

@@ -11,27 +11,55 @@ if (isProduction() && !process.env.JWT_SECRET) {
 const JWT_SECRET = secretOrDev(process.env, 'JWT_SECRET', 'dev-only-jwt-secret-do-not-use-in-production');
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 
-// In-memory token revocation list (in production, use Redis)
-const revokedTokens = new Set();
+// Persistent (DB-backed) token revocation: survives restarts and works
+// across instances. Keyed by SHA-256(token); raw JWTs are never stored.
+// NOTE on refresh rotation (assessed, not yet implemented): sessions are
+// a single 24h JWT in an HttpOnly cookie. Adding rotating refresh tokens
+// would mean short-lived access tokens plus hashed, single-use refresh
+// tokens with reuse detection in this same table style. The current
+// revocation store is the prerequisite; rotation is a follow-up.
+const crypto = require('crypto');
+const { Op } = require('sequelize');
 
-/**
- * Revoke a JWT token (logout)
- */
-exports.revokeToken = (token) => {
-    revokedTokens.add(token);
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+exports.revokeToken = async (token) => {
+    if (!token) return;
+    const { RevokedToken } = require('../models/index.js');
+    let expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    try {
+        const decoded = jwt.decode(token);
+        if (decoded && Number.isFinite(decoded.exp)) {
+            expiresAt = new Date(decoded.exp * 1000);
+        }
+    } catch { /* keep default expiry */ }
+    await RevokedToken.upsert(
+        { token_hash: hashToken(token), expires_at: expiresAt },
+        { conflictFields: ['token_hash'] }
+    );
+    // Opportunistic cleanup of expired rows.
+    await RevokedToken.destroy({ where: { expires_at: { [Op.lt]: new Date() } } }).catch(() => {});
 };
 
-/**
- * Check if a token is revoked
- */
-exports.isTokenRevoked = (token) => {
-    return revokedTokens.has(token);
+exports.isTokenRevoked = async (token) => {
+    if (!token) return true;
+    try {
+        const { RevokedToken } = require('../models/index.js');
+        const row = await RevokedToken.findByPk(hashToken(token));
+        if (!row) return false;
+        if (row.expires_at && new Date(row.expires_at) < new Date()) return false;
+        return true;
+    } catch {
+        // Fail closed: if revocation state cannot be checked, treat the
+        // token as revoked rather than resurrecting logged-out sessions.
+        return true;
+    }
 };
 
 /**
  * Authentication middleware - Verify JWT token
  */
-exports.authenticate = (req, res, next) => {
+exports.authenticate = async (req, res, next) => {
     try {
         // Bearer header (API clients/tests) or HttpOnly session cookie
         // (browser). Cookie clearing on dead-token failures below ensures
@@ -50,7 +78,7 @@ exports.authenticate = (req, res, next) => {
         }
 
         // Check if token is revoked
-        if (exports.isTokenRevoked(token)) {
+        if (await exports.isTokenRevoked(token)) {
             clearAuthCookies(res);
             return res.status(401).json({
                 error: 'Token revoked',

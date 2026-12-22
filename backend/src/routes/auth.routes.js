@@ -409,9 +409,9 @@ router.get('/verify', async (req, res) => {
  * POST /api/v1/auth/logout
  * Revoke the current JWT token
  */
-router.post('/logout', authenticate, (req, res) => {
+router.post('/logout', authenticate, async (req, res) => {
     try {
-        revokeToken(req.token);
+        await revokeToken(req.token);
         clearAuthCookies(res);
         res.json({
             success: true,

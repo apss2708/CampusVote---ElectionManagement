@@ -5,7 +5,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const app = require('../src/server');
 const { sequelize } = require('../src/db');
-const { District, Election, Candidate, AdminUser, Voter } = require('../src/models/index.js');
+const { District, Election, Candidate, AdminUser, Voter, RevokedToken } = require('../src/models/index.js');
 const { hashAadhaar } = require('../src/utils/aadhaar.js');
 const { generateToken } = require('../src/middleware/auth.middleware.js');
 const fabricService = require('../src/services/fabricService.js');
@@ -420,6 +420,12 @@ describe('HttpOnly cookie session', () => {
     });
 
     it('logout clears the cookie and ends the session', async () => {
+        const relogin = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'cookie@example.com', password: 'CookiePass123' });
+        const bearerToken = relogin.body.token;
+        expect(bearerToken).toBeTruthy();
+
         const out = await agent.post('/api/v1/auth/logout');
         expect(out.status).toBe(200);
         const setCookie = (out.headers['set-cookie'] || []).join('; ');
@@ -427,6 +433,17 @@ describe('HttpOnly cookie session', () => {
 
         const after = await agent.get(`/api/v1/votes/status/${cookieVoterId}/${ELECTION_ID}`);
         expect(after.status).toBe(401);
+
+        // Revocation persists in the database (survives restarts), not memory:
+        const revokedCount = await RevokedToken.count();
+        expect(revokedCount).toBeGreaterThan(0);
+
+        // ...and the pre-logout bearer token stays rejected even though
+        // it is nowhere in this process's memory any more.
+        const reused = await request(app)
+            .get(`/api/v1/votes/status/${cookieVoterId}/${ELECTION_ID}`)
+            .set('Authorization', `Bearer ${bearerToken}`);
+        expect(reused.status).toBe(401);
     });
 });
 
