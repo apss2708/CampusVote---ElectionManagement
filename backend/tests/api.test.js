@@ -212,6 +212,32 @@ describe('Vote Casting API', () => {
     });
 
     describe('POST /api/v1/votes/cast', () => {
+        const ballotPayload = () => ({
+            voterId,
+            electionId: ELECTION_ID,
+            candidateId: CANDIDATE_ID,
+            district: DISTRICT_ID,
+            biometricHash: 'a'.repeat(64),
+            terminalId: TERMINAL_ID,
+        });
+
+        it('rejects unauthenticated vote casting', async () => {
+            const response = await request(app)
+                .post('/api/v1/votes/cast')
+                .send(ballotPayload());
+
+            expect(response.status).toBe(401);
+        });
+
+        it('rejects a body voterId that does not match the token', async () => {
+            const response = await request(app)
+                .post('/api/v1/votes/cast')
+                .set('Authorization', `Bearer ${voterToken}`)
+                .send({ ...ballotPayload(), voterId: DISTRICT_ID });
+
+            expect(response.status).toBe(403);
+        });
+
         it('should cast a vote successfully', async () => {
             const response = await request(app)
                 .post('/api/v1/votes/cast')
@@ -221,14 +247,14 @@ describe('Vote Casting API', () => {
                     electionId: ELECTION_ID,
                     candidateId: CANDIDATE_ID,
                     district: DISTRICT_ID,
-                    biometricHash: 'voter_hash',
+                    biometricHash: 'a'.repeat(64),
                     terminalId: TERMINAL_ID,
                 });
 
             expect(response.status).toBe(201);
             expect(response.body.success).toBe(true);
             expect(response.body).toHaveProperty('voteId');
-        });
+        }, 30000);
 
         it('should prevent double voting', async () => {
             const response = await request(app)
@@ -239,13 +265,13 @@ describe('Vote Casting API', () => {
                     electionId: ELECTION_ID,
                     candidateId: CANDIDATE_ID,
                     district: DISTRICT_ID,
-                    biometricHash: 'voter_hash',
+                    biometricHash: 'a'.repeat(64),
                     terminalId: TERMINAL_ID,
                 });
 
-            expect([409, 500]).toContain(response.status);
+            expect(response.status).toBe(409);
             expect(response.body.error).toBeDefined();
-        });
+        }, 30000);
     });
 
     describe('GET /api/v1/votes/status/:voterId/:electionId', () => {

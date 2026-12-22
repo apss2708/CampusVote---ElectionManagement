@@ -29,7 +29,10 @@ exports.handleValidationErrors = (req, res, next) => {
  */
 exports.validateVoteCast = [
     body('voterId')
-        .notEmpty().withMessage('voterId is required')
+        // Identity is taken from the auth token (see vote.routes.js); the body
+        // field is accepted only for backward-compatible clients and must be
+        // a UUID when present. A mismatch with the token is rejected in-route.
+        .optional()
         .isUUID().withMessage('voterId must be a valid UUID'),
     body('electionId')
         .notEmpty().withMessage('electionId is required')

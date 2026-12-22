@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const fabricService = require('../services/fabricService.js');
 const { Voter, VotingRecord, Election } = require('../models/index.js');
 const { voteLimiter, resultsLimiter, verifyLimiter } = require('../middleware/rateLimit.middleware.js');
-const { authenticate } = require('../middleware/auth.middleware.js');
+const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const { validateVoteCast, handleValidationErrors } = require('../middleware/validation.middleware.js');
 const logger = require('../utils/logger.js');
 const { publishTelemetry } = require('../services/kafkaProducer.js');
@@ -69,18 +69,28 @@ router.post('/sos', authenticate, async (req, res) => {
  * POST /api/v1/votes/cast
  * Cast a vote
  */
-router.post('/cast', voteLimiter, validateVoteCast, handleValidationErrors, async (req, res) => {
+router.post('/cast', authenticate, authorize('voter'), voteLimiter, validateVoteCast, handleValidationErrors, async (req, res) => {
+    // The voter identity comes from the verified token, never the body.
+    // A mismatched body voterId is an explicit rejection rather than a
+    // silent override, so clients/verifier tooling notice the contract.
+    const voterId = req.user?.voterId;
+    if (!voterId) {
+        return res.status(401).json({ error: 'Authentication required', code: 'MISSING_TOKEN' });
+    }
+    if (req.body?.voterId && req.body.voterId !== voterId) {
+        return res.status(403).json({
+            error: 'voterId in body does not match authenticated voter',
+            code: 'VOTER_MISMATCH',
+        });
+    }
+
     logger.info('VOTE_CAST_REQUEST', {
-        voterId: req.body.voterId,
         electionId: req.body.electionId,
         terminalId: req.body.terminalId,
-        ip: req.ip,
-        timestamp: new Date().toISOString()
     });
 
     try {
         const {
-            voterId,
             electionId,
             candidateId,
             district,
@@ -93,11 +103,11 @@ router.post('/cast', voteLimiter, validateVoteCast, handleValidationErrors, asyn
             ranking
         } = req.body;
 
-        // Validate required fields
-        if (!voterId || !electionId || !candidateId || !district || !biometricHash || !terminalId) {
+        // Validate required fields (voterId is supplied by the token above)
+        if (!electionId || !candidateId || !district || !biometricHash || !terminalId) {
             return res.status(400).json({
                 error: 'Missing required fields',
-                required: ['voterId', 'electionId', 'candidateId', 'district', 'biometricHash', 'terminalId'],
+                required: ['electionId', 'candidateId', 'district', 'biometricHash', 'terminalId'],
             });
         }
 
