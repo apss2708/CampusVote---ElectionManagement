@@ -182,7 +182,7 @@ router.get('/status/:voterId/:electionId', authenticate, async (req, res) => {
         res.json({
             voterId,
             electionId,
-            hasVoted: voter.has_voted || !!participation,
+            hasVoted: !!participation, // per-election; voter.has_voted is voter-wide legacy
             participation: participation ? {
                 participatedAt: participation.participated_at,
             } : null,

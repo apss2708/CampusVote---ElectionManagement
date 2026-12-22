@@ -4,6 +4,7 @@ const {
     BoothSession,
     Election,
     Voter,
+    Participation,
     BallotToken,
     VoteAttempt,
     ManualOverrideRequest,
@@ -69,11 +70,14 @@ router.post('/issue', authenticate, authorize('admin', 'supervisor'), csrfProtec
                 error: `Election state ${election.status} does not allow ballot issuance`,
             });
         }
-        if (voter.has_voted) {
+        const alreadyParticipated = await Participation.findOne({
+            where: { voter_id: voter.voter_id, election_id: session.election_id },
+        });
+        if (alreadyParticipated) {
             return res.status(409).json({
                 success: false,
                 code: 'DUPLICATE_VOTE_ATTEMPT',
-                error: 'Voter has already voted',
+                error: 'Voter has already voted in this election',
             });
         }
 

@@ -8,6 +8,8 @@ const { sequelize } = require('../src/db');
 const { District, Election, Candidate, AdminUser, Voter } = require('../src/models/index.js');
 const { hashAadhaar } = require('../src/utils/aadhaar.js');
 const { generateToken } = require('../src/middleware/auth.middleware.js');
+const fabricService = require('../src/services/fabricService.js');
+const voteService = require('../src/services/voteService.js');
 
 const DISTRICT_ID = 'd4d5fa69-2142-4e26-b7aa-8e5177a3d7bb';
 const ELECTION_ID = 'd290f1ee-6c54-4b01-90e6-d701748f0851';
@@ -210,6 +212,22 @@ describe('Vote Casting API', () => {
             expect(response.status).toBe(403);
         });
 
+        it('rejects when the ledger says the voter already voted (fail closed)', async () => {
+            const enabledSpy = jest.spyOn(fabricService, 'isEnabled').mockReturnValue(true);
+            const statusSpy = jest.spyOn(fabricService, 'checkVoterStatus').mockResolvedValue({ hasVoted: true });
+            try {
+                const response = await request(app)
+                    .post('/api/v1/votes/cast')
+                    .set('Authorization', `Bearer ${voterToken}`)
+                    .send(ballotPayload());
+
+                expect(response.status).toBe(409);
+            } finally {
+                enabledSpy.mockRestore();
+                statusSpy.mockRestore();
+            }
+        }, 30000);
+
         it('should cast a vote successfully', async () => {
             const response = await request(app)
                 .post('/api/v1/votes/cast')
@@ -238,6 +256,51 @@ describe('Vote Casting API', () => {
             expect(response.body.error).toBeDefined();
         }, 30000);
     });
+
+    it('allows the same voter in a second election (has_voted is not global)', async () => {
+        const ELECTION2_ID = '22222222-2222-4222-8222-222222222222';
+        const CANDIDATE2_ID = '33333333-3333-4333-8333-333333333333';
+        await Election.create({
+            election_id: ELECTION2_ID,
+            name: 'Second Test Election',
+            description: 'Multi-election participation check',
+            election_type: 'INSTITUTIONAL',
+            start_date: new Date(Date.now() - 60 * 60 * 1000),
+            end_date: new Date(Date.now() + 60 * 60 * 1000),
+            status: 'ACTIVE',
+        });
+        await Candidate.create({
+            candidate_id: CANDIDATE2_ID,
+            election_id: ELECTION2_ID,
+            district_id: DISTRICT_ID,
+            full_name: 'Second Candidate',
+            party_name: 'Other Front',
+            party_symbol: 'OF',
+            status: 'active',
+        });
+
+        const before = await request(app)
+            .get(`/api/v1/votes/status/${voterId}/${ELECTION2_ID}`)
+            .set('Authorization', `Bearer ${voterToken}`);
+        expect(before.status).toBe(200);
+        expect(before.body.hasVoted).toBe(false);
+
+        const cast = await request(app)
+            .post('/api/v1/votes/cast')
+            .set('Authorization', `Bearer ${voterToken}`)
+            .send({
+                electionId: ELECTION2_ID,
+                candidateId: CANDIDATE2_ID,
+                district: DISTRICT_ID,
+                terminalId: TERMINAL_ID,
+            });
+        expect(cast.status).toBe(201);
+
+        const after = await request(app)
+            .get(`/api/v1/votes/status/${voterId}/${ELECTION2_ID}`)
+            .set('Authorization', `Bearer ${voterToken}`);
+        expect(after.body.hasVoted).toBe(true);
+    }, 30000);
 
     describe('GET /api/v1/votes/verify/:receiptId', () => {
         it('verifies a cast ballot receipt without leaking voter or choice', async () => {
@@ -375,6 +438,39 @@ describe('GET /ready', () => {
         expect(response.body.status).toBe('ready');
         expect(response.body.checks.postgres).toBe(true);
         expect(JSON.stringify(response.body)).not.toMatch(/password|secret|token/i);
+    });
+});
+
+describe('assertElectionOpen (in-transaction election-state guard)', () => {
+    const now = new Date('2026-06-15T12:00:00Z');
+
+    it('accepts an ACTIVE election inside its window', () => {
+        expect(() => voteService.assertElectionOpen({
+            status: 'ACTIVE',
+            start_date: new Date('2026-06-01T00:00:00Z'),
+            end_date: new Date('2026-06-30T00:00:00Z'),
+        }, now)).not.toThrow();
+    });
+
+    it('rejects a COMPLETED election', () => {
+        expect(() => voteService.assertElectionOpen({
+            status: 'COMPLETED',
+            start_date: new Date('2026-06-01T00:00:00Z'),
+            end_date: new Date('2026-06-30T00:00:00Z'),
+        }, now)).toThrow(/not accepting votes/);
+    });
+
+    it('rejects votes before start and after end', () => {
+        expect(() => voteService.assertElectionOpen({
+            status: 'ACTIVE',
+            start_date: new Date('2026-06-16T00:00:00Z'),
+            end_date: new Date('2026-06-30T00:00:00Z'),
+        }, now)).toThrow(/not started/);
+        expect(() => voteService.assertElectionOpen({
+            status: 'ACTIVE',
+            start_date: new Date('2026-06-01T00:00:00Z'),
+            end_date: new Date('2026-06-14T00:00:00Z'),
+        }, now)).toThrow(/has ended/);
     });
 });
 

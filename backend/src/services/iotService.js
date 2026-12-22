@@ -7,7 +7,7 @@ const mqtt = require('mqtt');
 const logger = require('../utils/logger');
 const EventEmitter = require('events');
 const { publishPartitionedIoTBroadcast } = require('./kafkaProducer.js');
-const { Voter, Election, Candidate } = require('../models/index.js');
+const { Voter, Election, Candidate, Participation } = require('../models/index.js');
 
 class IoTService extends EventEmitter {
     constructor() {
@@ -153,20 +153,27 @@ class IoTService extends EventEmitter {
                 return;
             }
 
-            if (voter.has_voted) {
-                this.sendAuthResponse(terminalId, {
-                    status: 'failed',
-                    error: 'Voter has already voted',
-                    voterId: voter.voter_id,
-                    timestamp: Date.now(),
-                });
-                return;
-            }
-
             const activeElection = await Election.findOne({
                 where: { status: 'ACTIVE' },
                 order: [['start_date', 'ASC']],
             });
+
+            // Per-election participation check (voters.has_voted is a
+            // voter-wide legacy flag and must not block other elections).
+            if (activeElection) {
+                const participated = await Participation.findOne({
+                    where: { voter_id: voter.voter_id, election_id: activeElection.election_id },
+                });
+                if (participated) {
+                    this.sendAuthResponse(terminalId, {
+                        status: 'failed',
+                        error: 'Voter has already voted in this election',
+                        voterId: voter.voter_id,
+                        timestamp: Date.now(),
+                    });
+                    return;
+                }
+            }
 
             if (!activeElection) {
                 this.sendAuthResponse(terminalId, {

@@ -183,7 +183,7 @@ router.post('/biometric', authenticate, authorize('admin', 'supervisor'), csrfPr
             },
         });
 
-        if (existingVote || voter.has_voted) {
+        if (existingVote) { // per-election participation only; voters.has_voted is voter-wide legacy
             await trackVerificationAttempt({
                 electionId: session.election_id,
                 voterId,

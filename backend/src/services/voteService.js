@@ -21,6 +21,23 @@ const isTruthy = (value, defaultValue = false) => {
 
 class VoteService {
     /**
+     * Election-state guard, checked before the transaction (fast fail)
+     * and again inside it on a locked row (authoritative): an election
+     * that closes between the two checks must not accept the ballot.
+     */
+    assertElectionOpen(election, now = new Date()) {
+        if (!['ACTIVE', 'ACTIVE_POLLING'].includes(election.status)) {
+            throw new Error(`Election is not accepting votes (status: ${election.status})`);
+        }
+        if (election.start_date && now < new Date(election.start_date)) {
+            throw new Error('Voting has not started yet');
+        }
+        if (election.end_date && now > new Date(election.end_date)) {
+            throw new Error('Voting period has ended');
+        }
+    }
+
+    /**
      * Cast a vote
      * @param {Object} voteData - Vote information
      * @returns {Promise<Object>} Vote receipt
@@ -85,18 +102,7 @@ class VoteService {
                 throw new Error('Election not found');
             }
 
-            if (!['ACTIVE', 'ACTIVE_POLLING'].includes(election.status)) {
-                throw new Error(`Election is not accepting votes (status: ${election.status})`);
-            }
-
-            // Verify within voting hours
-            const now = new Date();
-            if (election.start_date && now < new Date(election.start_date)) {
-                throw new Error('Voting has not started yet');
-            }
-            if (election.end_date && now > new Date(election.end_date)) {
-                throw new Error('Voting period has ended');
-            }
+            this.assertElectionOpen(election);
 
             // 2. Verify candidate exists in this election
             const candidate = await Candidate.findOne({
@@ -129,12 +135,22 @@ class VoteService {
                 if (!voter) throw new Error('Voter not found');
                 if (voter.status !== 'active') throw new Error('Voter is not active');
 
+                // Authoritative election-state recheck on a locked row:
+                // the election may have closed after the pre-transaction
+                // check above. Eligibility/admin-scope below use this row.
+                const lockedElection = await Election.findByPk(electionId, {
+                    transaction: tx,
+                    lock: tx.LOCK.UPDATE,
+                });
+                if (!lockedElection) throw new Error('Election not found');
+                this.assertElectionOpen(lockedElection);
+
                 // Enforce admin-scoped election eligibility
-                if (voter.admin_id && election.created_by_admin_id && voter.admin_id !== election.created_by_admin_id) {
+                if (voter.admin_id && lockedElection.created_by_admin_id && voter.admin_id !== lockedElection.created_by_admin_id) {
                     throw new Error('Voter is not eligible for this election');
                 }
 
-                const eligibility = await eligibilityService.evaluateVoter(voter, election, {
+                const eligibility = await eligibilityService.evaluateVoter(voter, lockedElection, {
                     districtId,
                     terminalId,
                 });
@@ -162,19 +178,30 @@ class VoteService {
                         }
                     );
                 }
-                if (existingParticipation || voter.has_voted) {
+                // Per-election participation is the only duplicate
+                // criterion. voters.has_voted is a legacy voter-wide flag
+                // (kept updated for display) and must NOT block voting in
+                // a different election.
+                if (existingParticipation) {
                     throw new Error('Voter has already voted in this election');
                 }
 
-                // Optional pre-flight blockchain status check (double-spend protection)
-                try {
-                    const chainStatus = await fabricService.checkVoterStatus(voterId, electionId);
-                    if (chainStatus?.hasVoted || chainStatus?.voted) {
-                        throw new Error('DOUBLE_VOTE_ATTEMPT: voter already marked as voted on blockchain');
+                // Optional pre-flight ledger check (double-spend protection).
+                // Fail CLOSED on an explicit "already voted" answer; only an
+                // actual service error (unavailable/timeout) falls through
+                // to the database participation check below. The previous
+                // shape threw inside the try, so the catch swallowed the
+                // double-vote rejection and continued — fail open.
+                if (fabricService.isEnabled()) {
+                    let chainStatus = null;
+                    try {
+                        chainStatus = await fabricService.checkVoterStatus(voterId, electionId);
+                    } catch (chainCheckErr) {
+                        logger.warn('Blockchain pre-check unavailable:', { error: chainCheckErr.message });
                     }
-                } catch (chainCheckErr) {
-                    // If blockchain status check endpoint unavailable, continue.
-                    logger.warn('Blockchain pre-check unavailable:', { error: chainCheckErr.message });
+                    if (chainStatus?.hasVoted || chainStatus?.voted) {
+                        throw new Error('DOUBLE_VOTE_ATTEMPT: voter already voted in this election (ledger record)');
+                    }
                 }
 
                 if (enforceReplayProtection) {
