@@ -19,6 +19,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { initializeDatabases, sequelize, closeDatabases } = require('./index.js');
 const { District, Election, Candidate, Student, Voter, AdminUser } = require('../models/index.js');
+const { hashAadhaar } = require('../utils/aadhaar.js');
 
 const DEMO_ELECTION = {
     name: 'KRMU Student Council Elections 2026',
@@ -180,8 +181,7 @@ async function ensureVoters(district, adminId) {
         email: `${voter.roll.toLowerCase()}@krmangalam.edu`,
         password: passwordHash,
         full_name: voter.name,
-        aadhar_number: `10000000000${index + 1}`,
-        biometric_hash: null,
+        aadhar_hash: hashAadhaar(`10000000000${index + 1}`),
         district_id: district.district_id,
         admin_id: adminId || null,
         status: 'active',

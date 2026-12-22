@@ -9,6 +9,7 @@ const { authLimiter } = require('../middleware/rateLimit.middleware.js');
 const { makeCsrfToken, csrfProtection } = require('../middleware/csrf.middleware.js');
 const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../modules/rbac/permissionMap.js');
 const logger = require('../utils/logger.js');
+const { hashAadhaar, normalizeAadhaar } = require('../utils/aadhaar.js');
 
 const router = express.Router();
 
@@ -83,7 +84,7 @@ router.post('/register-voter', async (req, res) => {
             });
         }
 
-        const existingVoter = await Voter.findOne({ where: { aadhar_number: aadharNumber } });
+        const existingVoter = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(aadharNumber) } });
         if (existingVoter) {
             return res.status(409).json({
                 error: 'Voter already registered',
@@ -95,9 +96,8 @@ router.post('/register-voter', async (req, res) => {
 
         const voter = await Voter.create({
             roll_number: rollNumber || null,
-            aadhar_number: aadharNumber,
+            aadhar_hash: hashAadhaar(aadharNumber),
             full_name: fullName,
-            biometric_hash: null,
             district_id: districtId,
             admin_id: adminId,
             status: 'active',
@@ -208,7 +208,7 @@ router.post('/login-aadhaar', authLimiter, async (req, res) => {
             return res.status(400).json({ error: 'Password is required' });
         }
 
-        const voter = await Voter.findOne({ where: { aadhar_number: raw } });
+        const voter = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(raw) } });
         if (!voter) {
             return res.status(404).json({
                 code: 'VOTER_NOT_FOUND',
@@ -528,7 +528,7 @@ router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async 
 
         const rawAadhaar = (aadharNumber || '').replace(/\s/g, '');
         if (rawAadhaar && rawAadhaar !== '000000000000') {
-            const existingByAadhaar = await Voter.findOne({ where: { aadhar_number: rawAadhaar } });
+            const existingByAadhaar = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(rawAadhaar) } });
             if (existingByAadhaar) {
                 return res.status(409).json({
                     error: 'Aadhaar already registered',
@@ -563,8 +563,7 @@ router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async 
             email,
             password: passwordHash,
             full_name: fullName,
-            aadhar_number: rawAadhaar && rawAadhaar !== '000000000000' ? rawAadhaar : `9999${Date.now().toString().slice(-8)}`,
-            biometric_hash: null,
+            aadhar_hash: rawAadhaar && rawAadhaar !== '000000000000' ? hashAadhaar(rawAadhaar) : null,
             district_id: resolvedDistrictId,
             admin_id: student.admin_id || null,
             status: 'pending',
@@ -826,9 +825,8 @@ router.post('/voters/bulk-import', authenticate, authorize('admin'), csrfProtect
                     email,
                     password: await bcrypt.hash(raw.password || 'ChangeMe@123', 12),
                     full_name: fullName,
-                    aadhar_number: /^\d{12}$/.test(aadhar) ? aadhar : `9999${Date.now().toString().slice(-8)}`,
-                    biometric_hash: null,
-                    district_id: resolvedDistrictId,
+                    aadhar_hash: normalizeAadhaar(aadhar) ? hashAadhaar(aadhar) : null,
+                            district_id: resolvedDistrictId,
                     admin_id: student.admin_id || req.user.adminId || null,
                     status: 'pending',
                     is_approved: false,

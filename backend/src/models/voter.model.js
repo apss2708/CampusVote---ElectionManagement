@@ -25,24 +25,17 @@ const Voter = sequelize.define('voters', {
         type: DataTypes.STRING(255),
         allowNull: true, // Only if choosing email/password login
     },
-    aadhar_number: {
-        type: DataTypes.STRING(12),
-        allowNull: false,
+    // Keyed HMAC of the Aadhaar number (see utils/aadhaar.js). The raw
+    // 12-digit number is never stored; HMAC enables exact-match login
+    // lookups without exposing identifiers at rest.
+    aadhar_hash: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
         unique: true,
-        validate: {
-            len: [12, 12],
-            isNumeric: true,
-        },
     },
     full_name: {
         type: DataTypes.STRING(255),
         allowNull: false,
-    },
-    biometric_hash: {
-        type: DataTypes.STRING(64),
-        allowNull: true, // Nullable for email/password registered voters (collected at kiosk later)
-        unique: true,
-        comment: 'SHA-256 hash of fingerprint template (optional if using WebAuthn or email signup)',
     },
     district_id: {
         type: DataTypes.UUID,

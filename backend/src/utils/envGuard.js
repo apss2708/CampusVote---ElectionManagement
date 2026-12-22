@@ -42,7 +42,7 @@ function assertStartupEnv(env = process.env) {
 
     const missing = [];
 
-    for (const key of ['JWT_SECRET', 'CSRF_SECRET', 'ENCRYPTION_MASTER_KEY']) {
+    for (const key of ['JWT_SECRET', 'CSRF_SECRET', 'ENCRYPTION_MASTER_KEY', 'AADHAAR_HMAC_KEY']) {
         if (!usableSecret(env, key)) missing.push(key);
     }
     if (!present(env, 'DATABASE_URL') && !usableSecret(env, 'POSTGRES_PASSWORD')) {

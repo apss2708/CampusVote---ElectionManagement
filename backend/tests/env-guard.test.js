@@ -9,6 +9,7 @@ const prodBase = {
     JWT_SECRET: 'prod-jwt-secret-value',
     CSRF_SECRET: 'prod-csrf-secret-value',
     ENCRYPTION_MASTER_KEY: 'prod-encryption-key-value',
+    AADHAAR_HMAC_KEY: 'prod-aadhaar-hmac-key-value',
     DATABASE_URL: 'postgresql://user:pass@host/db',
     MONGODB_URI: 'mongodb+srv://user:pass@host/db',
 };

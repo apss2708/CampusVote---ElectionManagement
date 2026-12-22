@@ -5,6 +5,7 @@ const { Voter, Participation, Election } = require('../models/index.js');
 const { sequelize } = require('../db/index.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const AuditLog = require('../models/auditLog.model.js');
+const { hashAadhaar } = require('../utils/aadhaar.js');
 
 
 const router = express.Router();
@@ -40,8 +41,12 @@ router.get('/', authenticate, authorize('admin'), async (req, res) => {
         }
 
         if (search) {
+            // Aadhaar numbers are stored as keyed HMACs, so a substring
+            // search is impossible (by design — it would leak through
+            // timing/oracle behaviour). A full 12-digit term matches by hash.
+            const aadhaarHash = hashAadhaar(search);
             where[Op.or] = [
-                { aadhar_number: { [Op.like]: `%${search}%` } },
+                ...(aadhaarHash ? [{ aadhar_hash: aadhaarHash }] : []),
                 { email: { [Op.like]: `%${search}%` } },
                 { phone_number: { [Op.like]: `%${search}%` } },
             ];
