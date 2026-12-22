@@ -24,7 +24,8 @@ const pool = new Pool(
             port: process.env.POSTGRES_PORT || 5432,
             database: process.env.POSTGRES_DB || 'election_db',
             user: process.env.POSTGRES_USER || 'election_admin',
-            password: process.env.POSTGRES_PASSWORD || 'changeme_secure_password',
+            // Dev-only fallback — production migrations run with DATABASE_URL.
+            password: process.env.POSTGRES_PASSWORD || (process.env.NODE_ENV === 'production' ? '' : 'changeme_secure_password'),
             max: 20,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 2000,

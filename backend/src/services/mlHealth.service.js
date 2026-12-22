@@ -30,7 +30,9 @@ class MlHealthService {
                 method: 'GET',
                 timeout: Number(process.env.ML_HEALTH_TIMEOUT_MS || 3000),
                 headers: {
-                    'x-ml-api-key': process.env.ML_SERVICE_API_KEY || 'ml-internal-secret',
+                    // No shared-secret fallback: omit the header entirely when
+                    // ML_SERVICE_API_KEY is not configured.
+                    ...(process.env.ML_SERVICE_API_KEY ? { 'x-ml-api-key': process.env.ML_SERVICE_API_KEY } : {}),
                 },
             }, (resp) => {
                 const latencyMs = Date.now() - started;

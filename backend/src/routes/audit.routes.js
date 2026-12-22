@@ -215,9 +215,14 @@ router.post('/', authenticate, async (req, res) => {
  * @access  Internal (ML service) — validated by ML_SERVICE_API_KEY header
  */
 router.post('/alerts', async (req, res) => {
-    // Lightweight internal-only auth — the ML consumer sends a shared secret
+    // Lightweight internal-only auth — the ML consumer sends a shared secret.
+    // No fallback: when ML_SERVICE_API_KEY is unset the endpoint is disabled
+    // instead of trusting a key anyone can read in this repository.
     const internalKey = req.headers['x-ml-api-key'];
-    const expectedKey = process.env.ML_SERVICE_API_KEY || 'ml-internal-secret';
+    const expectedKey = process.env.ML_SERVICE_API_KEY;
+    if (!expectedKey) {
+        return res.status(503).json({ success: false, message: 'ML alerts endpoint is not configured' });
+    }
     if (internalKey !== expectedKey) {
         return res.status(401).json({ success: false, message: 'Unauthorized' });
     }

@@ -1,12 +1,14 @@
 const jwt = require('jsonwebtoken');
+const { secretOrDev, isProduction } = require('../utils/envGuard.js');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
-
-// Security warning if using default secret in non-dev environments
-if (JWT_SECRET === 'your-secret-key-change-in-production' && process.env.NODE_ENV !== 'development') {
-    console.warn('⚠️  SECURITY WARNING: Using default JWT_SECRET in production! Set JWT_SECRET environment variable.');
+// Fail fast in production: assertStartupEnv() in server.js normally throws
+// first; this throw covers any other entry point that imports the middleware
+// directly (scripts, tests). Dev/test keep a clearly-marked local fallback.
+if (isProduction() && !process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is required in production');
 }
+const JWT_SECRET = secretOrDev(process.env, 'JWT_SECRET', 'dev-only-jwt-secret-do-not-use-in-production');
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 
 // In-memory token revocation list (in production, use Redis)
 const revokedTokens = new Set();

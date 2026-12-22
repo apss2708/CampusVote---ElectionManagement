@@ -28,7 +28,11 @@ services:
       # --- Security (generate your own values!) ---
       - key: JWT_SECRET
         generateValue: true
+      - key: CSRF_SECRET
+        generateValue: true
       - key: ENCRYPTION_MASTER_KEY
+        generateValue: true
+      - key: AADHAAR_HMAC_KEY
         generateValue: true
       # --- Admin bootstrap (first boot creates this admin) ---
       - key: ADMIN_USERNAME

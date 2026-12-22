@@ -1,6 +1,10 @@
 const crypto = require('crypto');
+const { secretOrDev, isProduction } = require('../utils/envGuard.js');
 
-const csrfSecret = process.env.CSRF_SECRET || process.env.JWT_SECRET || 'change-me-csrf-secret';
+if (isProduction() && !process.env.CSRF_SECRET) {
+    throw new Error('CSRF_SECRET is required in production');
+}
+const csrfSecret = secretOrDev(process.env, 'CSRF_SECRET', 'dev-only-csrf-secret-do-not-use-in-production');
 
 const makeCsrfToken = (user) => {
     const identity = `${user.adminId || user.username || 'admin'}:${user.role || 'admin'}:${user.adminRole || ''}`;

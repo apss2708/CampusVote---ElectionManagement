@@ -7,6 +7,11 @@ const { initializeDatabases, closeDatabases } = require('./db/index.js');
 // Load environment variables
 dotenv.config();
 
+// Fail fast in production when secrets/credentials are missing instead of
+// silently falling back to defaults baked into this repository.
+const { assertStartupEnv } = require('./utils/envGuard.js');
+assertStartupEnv();
+
 // Import routes
 const authRoutes = require('./routes/auth.routes.js');
 const voteRoutes = require('./routes/vote.routes.js');
@@ -59,10 +64,6 @@ const corsOptions = {
     maxAge: 86400,
 };
 app.use(cors(corsOptions));
-
-if (!process.env.JWT_SECRET) {
-    console.warn('⚠️  JWT_SECRET is not set. Using default secret reduces security.');
-}
 
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));

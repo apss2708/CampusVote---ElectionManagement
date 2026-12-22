@@ -41,6 +41,8 @@ if (DATABASE_URL) {
     sequelizeOptions.port = process.env.POSTGRES_PORT || 5432;
     sequelizeOptions.database = process.env.POSTGRES_DB || 'election_db';
     sequelizeOptions.username = process.env.POSTGRES_USER || 'election_admin';
+    // Dev-only fallback; assertStartupEnv() refuses to boot production
+    // without POSTGRES_PASSWORD (or DATABASE_URL).
     sequelizeOptions.password = process.env.POSTGRES_PASSWORD || 'changeme_secure_password';
 }
 
@@ -66,13 +68,16 @@ const sequelize = DATABASE_URL && !useSqlite
     : new Sequelize(
         process.env.POSTGRES_DB || 'election_db',
         process.env.POSTGRES_USER || 'election_admin',
+        // Same dev-only fallback as above; production is guarded at startup.
         process.env.POSTGRES_PASSWORD || 'changeme_secure_password',
         sequelizeOptions
     );
 
 const postgresEnabled = !useSqlite;
 
-// MongoDB Connection with Mongoose — supports MongoDB Atlas URI
+// MongoDB Connection with Mongoose — supports MongoDB Atlas URI.
+// The changeme_* password fallback is dev-only; in production the startup
+// guard requires MONGODB_URI or MONGODB_PASSWORD before this module loads.
 const mongoURI = process.env.MONGODB_URI || `mongodb://${process.env.MONGODB_USER || 'mongo_admin'}:${process.env.MONGODB_PASSWORD || 'changeme_mongo_password'}@${process.env.MONGODB_HOST || 'localhost'}:${process.env.MONGODB_PORT || 27017}/${process.env.MONGODB_DB || 'election_logs'}?authSource=admin`;
 
 mongoose.set('strictQuery', false);
