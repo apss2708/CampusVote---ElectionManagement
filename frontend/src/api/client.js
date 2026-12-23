@@ -64,7 +64,32 @@ function endDeadSession() {
   }
 }
 
+// Silent session renewal: access tokens are short-lived (15m); the
+// rotating refresh cookie mints a new pair without a page reload.
+// Concurrent 401s share a single in-flight refresh.
+let refreshPromise = null;
+function tryRefresh() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
 async function request(path, options = {}) {
+  const { _retried, ...fetchOptions } = options;
   const token = getToken();
   const csrfToken = getCsrfToken();
   const headers = {
@@ -75,7 +100,7 @@ async function request(path, options = {}) {
   };
 
   const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
+    ...fetchOptions,
     headers,
     // Send the HttpOnly session cookie (and CSRF cookie) cross-origin.
     credentials: 'include',
@@ -92,11 +117,25 @@ async function request(path, options = {}) {
     error.message = data.message || error.message;
     error.data = data;
 
+    // Dead access token? Try one silent refresh (rotating cookie) and
+    // retry the original request once before declaring the session dead.
+    // Auth endpoints themselves are excluded (login/refresh failures are
+    // ordinary errors, not session death).
+    if (res.status === 401 && DEAD_SESSION_CODES.has(data.code)
+        && !_retried && !path.startsWith('/api/v1/auth/')) {
+      const refreshed = await tryRefresh();
+      if (refreshed) {
+        return request(path, { ...options, _retried: true });
+      }
+    }
+
     // The workspace renders from localStorage, so a dead token still shows a
     // fully logged-in UI where every action fails. Detect that here once and
     // hand control back to the app so the user is returned to sign-in instead
-    // of clicking buttons that can never succeed.
-    if (res.status === 401 && token && DEAD_SESSION_CODES.has(data.code)) {
+    // of clicking buttons that can never succeed. Only when a signed-in
+    // profile exists locally, so anonymous public-page calls don't bounce.
+    const hasProfile = localStorage.getItem('voter_info') || localStorage.getItem('admin_info');
+    if (res.status === 401 && DEAD_SESSION_CODES.has(data.code) && (token || hasProfile)) {
       endDeadSession();
     }
 

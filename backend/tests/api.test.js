@@ -508,6 +508,56 @@ describe('HttpOnly cookie session', () => {
     });
 });
 
+describe('Refresh-token rotation', () => {
+    const refreshCookieOf = (res) => {
+        const all = (res.headers['set-cookie'] || []).join('; ');
+        const m = all.match(/refresh_token=([^;]+)/);
+        return m ? m[1] : null;
+    };
+
+    it('login issues a refresh cookie and rotation replaces it', async () => {
+        const agent = request.agent(app);
+        const login = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'cookie@example.com', password: 'CookiePass123' });
+        expect(login.status).toBe(200);
+        const refresh1 = refreshCookieOf(login);
+        expect(refresh1).toBeTruthy();
+        expect((login.headers['set-cookie'] || []).join('; ')).toContain('refresh_token=');
+        expect((login.headers['set-cookie'] || []).join('; ')).toContain('HttpOnly');
+
+        const rotated = await agent.post('/api/v1/auth/refresh');
+        expect(rotated.status).toBe(200);
+        const refresh2 = refreshCookieOf(rotated);
+        expect(refresh2).toBeTruthy();
+        expect(refresh2).not.toBe(refresh1);
+        expect(rotated.body.token).toBeTruthy();
+
+        // Reusing the rotated-out token is detected as reuse and kills
+        // the whole family (including the freshly issued token).
+        const reuse = await request(app)
+            .post('/api/v1/auth/refresh')
+            .set('Cookie', `refresh_token=${refresh1}`);
+        expect(reuse.status).toBe(401);
+        expect(reuse.body.code).toBe('REFRESH_REUSE_DETECTED');
+
+        const afterReuse = await agent.post('/api/v1/auth/refresh');
+        expect(afterReuse.status).toBe(401);
+    });
+
+    it('logout revokes the refresh family', async () => {
+        const agent = request.agent(app);
+        const login = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'cookie@example.com', password: 'CookiePass123' });
+        expect(login.status).toBe(200);
+        const out = await agent.post('/api/v1/auth/logout');
+        expect(out.status).toBe(200);
+        const refresh = await agent.post('/api/v1/auth/refresh');
+        expect(refresh.status).toBe(401);
+    });
+});
+
 describe('GET /ready', () => {
     it('reports real dependency checks (no secrets in body)', async () => {
         const response = await request(app).get('/ready');

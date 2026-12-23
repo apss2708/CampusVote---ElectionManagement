@@ -9,15 +9,14 @@ if (isProduction() && !process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET is required in production');
 }
 const JWT_SECRET = secretOrDev(process.env, 'JWT_SECRET', 'dev-only-jwt-secret-do-not-use-in-production');
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
+// Short-lived access tokens; sessions are kept alive by rotating
+// refresh tokens (see services/refreshToken.service.js).
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
 
 // Persistent (DB-backed) token revocation: survives restarts and works
 // across instances. Keyed by SHA-256(token); raw JWTs are never stored.
-// NOTE on refresh rotation (assessed, not yet implemented): sessions are
-// a single 24h JWT in an HttpOnly cookie. Adding rotating refresh tokens
-// would mean short-lived access tokens plus hashed, single-use refresh
-// tokens with reuse detection in this same table style. The current
-// revocation store is the prerequisite; rotation is a follow-up.
+// Refresh rotation lives in services/refreshToken.service.js (hashed,
+// single-use, family reuse detection); access tokens are short-lived.
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 

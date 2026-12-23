@@ -10,7 +10,8 @@ const { makeCsrfToken, csrfProtection } = require('../middleware/csrf.middleware
 const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../modules/rbac/permissionMap.js');
 const logger = require('../utils/logger.js');
 const { hashAadhaar, normalizeAadhaar } = require('../utils/aadhaar.js');
-const { setAuthCookie, setCsrfCookie, clearAuthCookies } = require('../utils/sessionCookie.js');
+const { setAuthCookie, setCsrfCookie, setRefreshCookie, clearAuthCookies, getRefreshToken } = require('../utils/sessionCookie.js');
+const { issueRefreshToken, rotateRefreshToken, revokeFamilyByToken } = require('../services/refreshToken.service.js');
 
 const router = express.Router();
 
@@ -174,6 +175,8 @@ router.post('/login-email', authLimiter, async (req, res) => {
         });
 
         setAuthCookie(res, token);
+        const voterRefresh = await issueRefreshToken({ subjectType: 'voter', subjectId: voter.voter_id });
+        setRefreshCookie(res, voterRefresh.token);
         res.json({
             success: true,
             message: 'Login successful',
@@ -235,6 +238,8 @@ router.post('/login-aadhaar', authLimiter, async (req, res) => {
         });
 
         setAuthCookie(res, token);
+        const voterRefresh = await issueRefreshToken({ subjectType: 'voter', subjectId: voter.voter_id });
+        setRefreshCookie(res, voterRefresh.token);
         res.json({
             success: true,
             message: 'Login successful',
@@ -366,6 +371,8 @@ router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErr
 
         setAuthCookie(res, token);
         setCsrfCookie(res, csrfToken);
+        const adminRefresh = await issueRefreshToken({ subjectType: 'admin', subjectId: admin.admin_id });
+        setRefreshCookie(res, adminRefresh.token);
         res.json({
             success: true,
             message: 'Admin login successful',
@@ -406,12 +413,59 @@ router.get('/verify', async (req, res) => {
 });
 
 /**
+ * POST /api/v1/auth/refresh
+ * Exchange the refresh cookie for a fresh access token (rotation:
+ * the presented refresh token is single-use; reuse revokes the family).
+ */
+router.post('/refresh', authLimiter, async (req, res) => {
+    try {
+        const presented = getRefreshToken(req) || req.body?.refreshToken;
+        const rotated = await rotateRefreshToken(presented);
+
+        let token;
+        if (rotated.subjectType === 'voter') {
+            const voter = await Voter.findByPk(rotated.subjectId);
+            if (!voter || voter.status !== 'active') {
+                return res.status(401).json({ error: 'Session subject no longer active', code: 'REFRESH_INVALID' });
+            }
+            token = generateToken({
+                voterId: voter.voter_id,
+                districtId: voter.district_id,
+                adminId: voter.admin_id || null,
+                role: 'voter',
+            });
+        } else {
+            const admin = await AdminUser.findByPk(rotated.subjectId);
+            if (!admin || !admin.is_active) {
+                return res.status(401).json({ error: 'Session subject no longer active', code: 'REFRESH_INVALID' });
+            }
+            token = buildAdminToken(admin);
+        }
+
+        setAuthCookie(res, token);
+        setRefreshCookie(res, rotated.token);
+        return res.json({ success: true, token });
+    } catch (error) {
+        const status = error.code ? 401 : 500;
+        return res.status(status).json({
+            error: status === 401 ? 'Session refresh failed' : 'Login failed',
+            code: error.code || 'REFRESH_INVALID',
+            message: error.message,
+        });
+    }
+});
+
+/**
  * POST /api/v1/auth/logout
  * Revoke the current JWT token
  */
 router.post('/logout', authenticate, async (req, res) => {
     try {
         await revokeToken(req.token);
+        const presentedRefresh = getRefreshToken(req) || req.body?.refreshToken;
+        if (presentedRefresh) {
+            await revokeFamilyByToken(presentedRefresh).catch(() => {});
+        }
         clearAuthCookies(res);
         res.json({
             success: true,
