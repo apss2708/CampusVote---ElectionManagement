@@ -152,7 +152,10 @@ exports.authorize = (...allowedRoles) => {
  * Generate JWT token
  */
 exports.generateToken = (payload) => {
-    return jwt.sign(payload, JWT_SECRET, {
+    // jti is load-bearing: without it, two logins for the same subject in
+    // the same second mint byte-identical tokens, so revoking one (logout)
+    // silently revokes the other session too.
+    return jwt.sign({ ...payload, jti: payload.jti || crypto.randomUUID() }, JWT_SECRET, {
         expiresIn: JWT_EXPIRES_IN,
         issuer: 'campusvote-api',
         audience: 'campusvote-client',
