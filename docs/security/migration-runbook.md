@@ -74,3 +74,11 @@ Neon branch, then redeploying the previous application version.
   unavailable (client PG16 vs server PG18 mismatch); data was
   regenerable seed content. Migrations 1–3 applied via `psql`/script
   as the `neondb_owner` role; post-counts verified.
+- Neon production-copy rehearsal (2026-12-23, post-migration state):
+  dumped Neon with a version-matched PG18 `pg_dump` (98K), restored
+  into a scratch PG18.7 instance — counts matched production exactly
+  (1 election, 5 voters, 100 students, 5 candidates, 0
+  participations/ballots; `aadhar_number` and `voting_records`
+  absent). Re-ran all four migrations against the restored copy:
+  all idempotent no-ops, counts unchanged. Scratch instance stopped
+  and removed; dump retained locally only (never committed).

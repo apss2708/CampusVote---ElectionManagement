@@ -24,3 +24,15 @@ Review procedure at expiry: re-run the audit, attempt the upgrade in
 a branch with the full test suite + frontend build, and either land
 the upgrade or renew the exception with a fresh written justification
 and a new expiry (≤ 6 months).
+
+## Review log
+
+- **2026-12-23** — mitigations re-verified in code: Fabric remains
+  disabled by default (`FABRIC_ENABLED` unset in deploy configs) and
+  the SDK/circuit-breaker are lazy-required; the ledger path now
+  submits only unlinkable ballot anchors. `xlsx` is imported only by
+  `StudentManagement.jsx` (client-side, admin-selected files).
+  `tar` appears only via `sqlite3`/`node-gyp` install scripts.
+  Exceptions stand until 2027-06-23; replacement work for xlsx
+  (maintained parser) and the Fabric SDK (upgrade or removal) should
+  be scheduled before that date.
