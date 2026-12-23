@@ -167,16 +167,16 @@ OutboxEvent.belongsTo(Ballot, {
     constraints: false,
 });
 
-Participation.hasOne(VoteSagaStatus, {
-    foreignKey: 'participation_id',
-    sourceKey: 'participation_id',
+Ballot.hasOne(VoteSagaStatus, {
+    foreignKey: 'ballot_id',
+    sourceKey: 'ballot_id',
     as: 'saga_status',
     constraints: false,
 });
-VoteSagaStatus.belongsTo(Participation, {
-    foreignKey: 'participation_id',
-    targetKey: 'participation_id',
-    as: 'participation',
+VoteSagaStatus.belongsTo(Ballot, {
+    foreignKey: 'ballot_id',
+    targetKey: 'ballot_id',
+    as: 'ballot',
     constraints: false,
 });
 

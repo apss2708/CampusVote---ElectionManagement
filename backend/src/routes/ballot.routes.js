@@ -242,9 +242,10 @@ router.post('/consume', authenticate, async (req, res) => {
             attempt_type: 'VOTE_CAST',
             outcome: 'VOTE_CAST',
             reason_code: 'TOKEN_CONSUMED',
+            // No ballot id here: this row is voter-keyed, so recording the
+            // ballot id would re-link voter to choice at rest.
             metadata: {
                 tokenId: ballotToken.token_id,
-                voteId: voteResult.voteId,
             },
         });
 

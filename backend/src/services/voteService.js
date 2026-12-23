@@ -234,7 +234,7 @@ class VoteService {
 
                 voteId = crypto.randomUUID(); // becomes ballots.ballot_id
                 sagaStatus = await VoteSagaStatus.create({
-                    participation_id: participation.participation_id,
+                    ballot_id: voteId,
                     election_id: electionId,
                     current_state: 'PENDING',
                     state_updated_at: new Date(),
@@ -247,18 +247,17 @@ class VoteService {
                 receiptToken = crypto.randomBytes(32).toString('hex');
                 receiptHash = crypto.createHash('sha256').update(receiptToken).digest('hex');
 
+                const castDate = new Date(requestTs).toISOString().slice(0, 10);
                 if (fabricService.isEnabled()) {
                 try {
+                    // Unlinkable anchor ONLY: ballot id + election + receipt
+                    // hash + day. No voter, candidate, terminal or precise
+                    // timestamp ever reaches the ledger (see fabricService).
                     const blockchainTx = await fabricService.submitVote({
-                        voteId,
-                        voterId,
+                        ballotId: voteId,
                         electionId,
-                        candidateId: encryptedVote || candidateId,
-                        districtId,
-                        terminalId,
-                        verificationHash: receiptHash,
-                        zkpCommitment,
-                        timestamp: requestTs
+                        receiptHash,
+                        castDate,
                     });
                     blockchainTxId = blockchainTx?.txId || blockchainTx || null;
                     await sagaStatus.update({
@@ -284,7 +283,7 @@ class VoteService {
                     election_id: electionId,
                     candidate_id: candidateId,
                     receipt_hash: receiptHash,
-                    cast_date: new Date(requestTs).toISOString().slice(0, 10),
+                    cast_date: castDate,
                     ranking_payload: normalizedRanking.length > 0 ? normalizedRanking : null,
                 }, { transaction: tx });
 
@@ -298,18 +297,14 @@ class VoteService {
                 }
 
                 if (blockchainDeferred) {
+                    // Retry payload is the same unlinkable anchor — never
+                    // voter/candidate/participation identifiers (the
+                    // previous payload re-linked them in outbox_events).
                     const outbox = await reconciliationSaga.enqueueVoteSync({
-                        voteId,
                         ballotId: ballot.ballot_id,
-                        participationId: participation.participation_id,
-                        voterId,
                         electionId,
-                        candidateId: encryptedVote || candidateId,
-                        districtId,
-                        terminalId,
-                        verificationHash: receiptHash,
-                        zkpCommitment,
-                        timestamp: requestTs,
+                        receiptHash,
+                        castDate,
                     }, tx);
                     await sagaStatus.update({
                         outbox_event_id: outbox.event_id,
@@ -407,7 +402,7 @@ class VoteService {
                 if (!blockchainDeferred) {
                     await VoteSagaStatus.update(
                         { current_state: 'NOTIFIED', last_error: null, state_updated_at: new Date() },
-                        { where: { participation_id: sagaStatus.participation_id } }
+                        { where: { ballot_id: voteId } }
                     );
                 }
             } catch (sagaErr) {

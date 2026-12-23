@@ -5,7 +5,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const app = require('../src/server');
 const { sequelize } = require('../src/db');
-const { District, Election, Candidate, AdminUser, Voter, RevokedToken } = require('../src/models/index.js');
+const { District, Election, Candidate, AdminUser, Voter, RevokedToken, OutboxEvent, Participation } = require('../src/models/index.js');
 const { hashAadhaar } = require('../src/utils/aadhaar.js');
 const { generateToken } = require('../src/middleware/auth.middleware.js');
 const fabricService = require('../src/services/fabricService.js');
@@ -229,10 +229,26 @@ describe('Vote Casting API', () => {
         }, 30000);
 
         it('should cast a vote successfully', async () => {
-            const response = await request(app)
-                .post('/api/v1/votes/cast')
-                .set('Authorization', `Bearer ${voterToken}`)
-                .send(ballotPayload());
+            const enabledSpy = jest.spyOn(fabricService, 'isEnabled').mockReturnValue(true);
+            const submitSpy = jest.spyOn(fabricService, 'submitVote').mockResolvedValue({ txId: 'tx-anchor-1' });
+            let response;
+            try {
+                response = await request(app)
+                    .post('/api/v1/votes/cast')
+                    .set('Authorization', `Bearer ${voterToken}`)
+                    .send(ballotPayload());
+            } finally {
+                // Ledger payload must be an unlinkable anchor: ballot id,
+                // election and receipt hash ONLY — never voter/candidate.
+                const ledgerPayload = submitSpy.mock.calls[0]?.[0] || {};
+                expect(Object.keys(ledgerPayload).sort()).toEqual(['ballotId', 'castDate', 'electionId', 'receiptHash']);
+                const serialized = JSON.stringify(ledgerPayload);
+                expect(serialized).not.toContain(voterId);
+                expect(serialized).not.toContain(CANDIDATE_ID);
+                expect(serialized).not.toContain(TERMINAL_ID);
+                enabledSpy.mockRestore();
+                submitSpy.mockRestore();
+            }
 
             expect(response.status).toBe(201);
             expect(response.body.success).toBe(true);
@@ -254,6 +270,51 @@ describe('Vote Casting API', () => {
 
             expect(response.status).toBe(409);
             expect(response.body.error).toBeDefined();
+        }, 30000);
+
+        it('deferred ledger outbox payload contains no voter/candidate linkage', async () => {
+            const reg = await request(app)
+                .post('/api/v1/auth/register-voter')
+                .send({
+                    aadharNumber: '444444444444',
+                    fullName: 'Deferred Voter',
+                    districtId: DISTRICT_ID,
+                });
+            const voter2Id = reg.body?.voter?.voterId;
+            expect(voter2Id).toBeTruthy();
+            const token2 = generateToken({ voterId: voter2Id, districtId: DISTRICT_ID, role: 'voter' });
+
+            const enabledSpy = jest.spyOn(fabricService, 'isEnabled').mockReturnValue(true);
+            const submitSpy = jest.spyOn(fabricService, 'submitVote').mockRejectedValue(new Error('fabric down'));
+            try {
+                const response = await request(app)
+                    .post('/api/v1/votes/cast')
+                    .set('Authorization', `Bearer ${token2}`)
+                    .send({
+                        electionId: ELECTION_ID,
+                        candidateId: CANDIDATE_ID,
+                        district: DISTRICT_ID,
+                        terminalId: TERMINAL_ID,
+                    });
+                expect(response.status).toBe(201);
+
+                const participation = await Participation.findOne({ where: { voter_id: voter2Id, election_id: ELECTION_ID } });
+                expect(participation).toBeTruthy();
+
+                const outbox = await OutboxEvent.findOne({
+                    order: [['created_at', 'DESC']],
+                });
+                expect(outbox).toBeTruthy();
+                const payloadJson = JSON.stringify(outbox.payload || {});
+                expect(payloadJson).not.toContain(voter2Id);
+                expect(payloadJson).not.toContain(CANDIDATE_ID);
+                expect(payloadJson).not.toContain(participation.participation_id);
+                expect(payloadJson).not.toContain(TERMINAL_ID);
+                expect(outbox.payload.ballotId).toBe(response.body.voteId);
+            } finally {
+                enabledSpy.mockRestore();
+                submitSpy.mockRestore();
+            }
         }, 30000);
     });
 

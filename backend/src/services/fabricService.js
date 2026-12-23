@@ -276,42 +276,41 @@ class FabricService {
     }
 
     /**
-     * Cast a vote on the blockchain
+     * Anchor a cast ballot on the ledger — unlinkable by construction.
+     *
+     * The ledger receives ONLY {ballotId, electionId, receiptHash,
+     * castDate}: no voter id, no candidate id, no terminal, no precise
+     * timestamp. The chain therefore proves a ballot anchor existed
+     * (inclusion/timing at day granularity) without ever recording how
+     * anyone voted or who they are. Tallying stays in the ballots
+     * table. NOTE: this calls the 'RecordBallotAnchor' chaincode
+     * function; older chaincode exposing only 'CastVote' will reject,
+     * which surfaces as a deferred outbox retry — by design, since
+     * CastVote (voter+candidate on-chain) must never be used again.
      */
-    async castVote(voterId, electionId, candidateId, district, verificationHash, terminalId) {
+    async anchorBallot(ballotId, electionId, receiptHash, castDate) {
         try {
             const result = await this.withCircuit('cast_vote', async () => {
                 if (!this.contract) {
                     await this.connect();
                 }
                 return this.contract.submitTransaction(
-                    'CastVote',
-                    voterId,
-                    electionId,
-                    candidateId,
-                    district,
-                    verificationHash,
-                    terminalId
+                    'RecordBallotAnchor',
+                    String(ballotId),
+                    String(electionId),
+                    String(receiptHash),
+                    String(castDate)
                 );
             });
 
-            return result.toString(); // Returns vote ID
+            return result.toString(); // Returns ledger tx id / anchor id
         } catch (error) {
-            console.error('Fabric - Cast Vote Error:', error.message);
+            console.error('Fabric - Anchor Ballot Error:', error.message);
             this.markFailure();
-
-            // Check for double-voting attempt
-            if (error.message.includes('DOUBLE_VOTE_ATTEMPT')) {
-                throw new Error('DOUBLE_VOTE_ATTEMPT: Voter has already voted in this election');
-            }
-
-            throw new Error(`Failed to cast vote: ${error.message}`);
+            throw new Error(`Failed to anchor ballot: ${error.message}`);
         }
     }
 
-    /**
-     * Check voter status on the blockchain
-     */
     async checkVoterStatus(voterId, electionId) {
         try {
             const staleKey = `fabric:status:${voterId}:${electionId}`;
@@ -358,9 +357,7 @@ class FabricService {
         }
     }
 
-    /**
-     * Get a specific vote by ID
-     */
+
     async getVoteById(voteId) {
         try {
             const staleKey = `fabric:vote:${voteId}`;
@@ -383,24 +380,15 @@ class FabricService {
     }
 
     async submitVote(votePayload = {}) {
-        const {
-            voterId,
-            electionId,
-            candidateId,
-            districtId,
-            district,
-            verificationHash,
-            terminalId,
-        } = votePayload;
+        // Deliberately destructures ONLY anchor fields. Callers must not
+        // pass voter/candidate identifiers — if legacy code does, they
+        // are dropped here rather than written to the ledger.
+        const ballotId = votePayload.ballotId || votePayload.voteId;
+        const electionId = votePayload.electionId;
+        const receiptHash = votePayload.receiptHash || votePayload.verificationHash;
+        const castDate = votePayload.castDate;
 
-        return this.castVote(
-            voterId,
-            electionId,
-            candidateId,
-            districtId || district,
-            verificationHash,
-            terminalId
-        );
+        return this.anchorBallot(ballotId, electionId, receiptHash, castDate);
     }
 
     async getVoteDetails(voteId) {
