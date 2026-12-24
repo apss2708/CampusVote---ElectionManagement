@@ -9,12 +9,11 @@ export async function registerVoter(payload) {
 
 /**
  * Authenticate voter via email + password.
+ * Access token lives in an HttpOnly cookie; browser JS never sees it.
  */
 export async function emailLogin(credentials) {
   const data = await api.post('/api/v1/auth/login-email', credentials);
-  if (data.token) {
-    // Session lives in the HttpOnly cookie set by the server; the JSON
-    // token remains in the response for non-browser API clients.
+  if (data.success) {
     localStorage.setItem('voter_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'voter');
     if (data.csrfToken) setCsrfToken(data.csrfToken);
@@ -27,9 +26,7 @@ export async function emailLogin(credentials) {
  */
 export async function aadhaarLogin(credentials) {
   const data = await api.post('/api/v1/auth/login-aadhaar', credentials);
-  if (data.token) {
-    // Session lives in the HttpOnly cookie set by the server; the JSON
-    // token remains in the response for non-browser API clients.
+  if (data.success) {
     localStorage.setItem('voter_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'voter');
     if (data.csrfToken) setCsrfToken(data.csrfToken);
@@ -48,12 +45,11 @@ export async function adminRegister(payload) {
 
 /**
  * Admin login with username + password.
+ * Access token lives in an HttpOnly cookie; browser JS never sees it.
  */
 export async function adminLogin(credentials) {
   const data = await api.post('/api/v1/auth/admin/login', credentials);
-  if (data.token) {
-    // Session lives in the HttpOnly cookie set by the server; the JSON
-    // token remains in the response for non-browser API clients.
+  if (data.success) {
     localStorage.setItem('admin_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'admin');
     if (data.csrfToken) setCsrfToken(data.csrfToken);

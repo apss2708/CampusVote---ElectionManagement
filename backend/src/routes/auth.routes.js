@@ -184,7 +184,6 @@ router.post('/login-email', authLimiter, async (req, res) => {
         res.json({
             success: true,
             message: 'Login successful',
-            token,
             csrfToken: voterCsrfToken,
             user: {
                 voterId: voter.voter_id,
@@ -250,7 +249,6 @@ router.post('/login-aadhaar', authLimiter, async (req, res) => {
         res.json({
             success: true,
             message: 'Login successful',
-            token,
             csrfToken: voterCsrfToken,
             user: {
                 voterId: voter.voter_id,
@@ -428,7 +426,6 @@ router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErr
         res.json({
             success: true,
             message: 'Admin login successful',
-            token,
             csrfToken,
             user: {
                 adminId: admin.admin_id,
@@ -518,7 +515,7 @@ router.post('/refresh', authLimiter, async (req, res) => {
         setRefreshCookie(res, rotated.token);
         const csrfToken = makeCsrfToken(csrfUser);
         setCsrfCookie(res, csrfToken);
-        return res.json({ success: true, token, csrfToken });
+        return res.json({ success: true, csrfToken });
     } catch (error) {
         const status = error.code ? 401 : 500;
         return res.status(status).json({
