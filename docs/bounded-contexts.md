@@ -6,7 +6,7 @@ This repository now supports bounded contexts at the database access layer witho
 
 - `voter_service`: `voters`, `students`
 - `election_service`: `elections`, `candidates`, `poll_approvals`
-- `vote_service`: `voting_records`, `vote_nonces`, `outbox_events`, `dead_letter_events`
+- `vote_service`: `participations`, `ballots`, `vote_nonces`, `outbox_events`, `dead_letter_events`, `vote_saga_status` (ballot-keyed)
 
 ## How it works
 

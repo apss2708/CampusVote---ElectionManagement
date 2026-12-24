@@ -164,7 +164,7 @@ Required state checks at vote time:
 
 ## 7.5 Biometric and Verification
 
-- FR-015: Fingerprint verification shall be required before ballot issuance in supervised booth mode.
+- FR-015: Fingerprint verification shall be required before ballot issuance in supervised booth mode. **As implemented:** enrolment was removed with the fake biometric gate, so only legacy enrolled hashes can match; for all other voters FR-017 manual verification is the operative path.
 - FR-016: System shall enforce max failed biometric attempts and cooldown lock.
 - FR-017: If biometric fails, system shall support manual verification workflow with reason code and dual authorization policy.
 - FR-018: Manual verification shall require Supervisor action and optional Admin second approval for high-risk scenarios.
@@ -244,7 +244,7 @@ Required state checks at vote time:
 
 ## 8.5 Biometric mismatch/device failure fallback
 
-1. Biometric retry until threshold reached.
+1. (Legacy enrolled hashes only; most voters today have none enrolled and go straight to step 3.) Biometric retry until threshold reached.
 2. If threshold exceeded, open supervised exception flow.
 3. Supervisor starts manual verification (ID roster + secondary factor).
 4. System requires reason and optional dual authorization.
@@ -370,7 +370,7 @@ Custody log must capture:
 - post-close device return and evidence pack hash
 
 Optional integrity enhancement:
-- hash-chain custody records and anchor periodic root hash to blockchain.
+- hash-chain custody records and anchor periodic root hash via the optional Fabric anchor (only when FABRIC_ENABLED=true; records carry no voter/choice data).
 
 ---
 
@@ -446,5 +446,6 @@ This spec is designed to align with existing architecture artifacts and services
 
 Related architecture references:
 - docs/architecture/LIFECYCLE_AND_ROLES.md
-- docs/architecture/SYSTEM_ARCHITECTURE.md
+- docs/security/THREAT_MODEL.md
+- docs/architecture/DATA_MODEL.md
 - docs/architecture/API_CONTRACTS.md

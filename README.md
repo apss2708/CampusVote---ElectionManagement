@@ -21,17 +21,27 @@ Runs end to end on a free hosting stack — see [DEPLOYMENT.md](DEPLOYMENT.md).
   `upcoming → active → completed → cancelled`, and delete ones that never ran
 - Multi-party approval for status changes, with a direct path for
   super-admins
-- Results published on a public page the moment polls close, sourced from the
-  ballot ledger when configured and from a real database tally otherwise
+- Results published on a public page the moment polls close, tallied from
+  the ballot records in the database (an optional Hyperledger Fabric
+  *anchor* — ballot id + receipt hash + date only — can be enabled with
+  `FABRIC_ENABLED=true`; it never carries voter or choice data)
 
 **Voters**
 - Sign in with an institutional email or an Aadhaar number plus password
-- Eligibility and prior voting are checked before the ballot opens
+  (Aadhaar numbers are stored only as keyed HMACs, never in plaintext)
+- Sessions are HttpOnly cookies: 15-minute access tokens renewed silently
+  by rotating refresh tokens (reuse of a rotated token revokes the family)
+- Eligibility and prior participation are checked before the ballot opens,
+  and the election's state/window is re-checked under lock inside the
+  vote transaction
+- Participation (`voter + election`) and ballots (`choice + receipt hash`)
+  are stored in separate tables with no shared identifier, written
+  atomically — the database cannot join who voted to how they voted
 - One ballot per voter per election, enforced by a database constraint *and*
   re-checked inside the transaction that writes the ballot
-- Every ballot returns a 64-character receipt that can be checked in the
-  public verification portal — the check confirms the ballot was recorded and
-  never returns the choice
+- Every ballot returns a 64-character receipt token that can be checked in
+  the public verification portal — the check confirms the ballot was
+  recorded and never returns the choice
 - Multi-language ballot (English, Hindi, Tamil, Bengali, Telugu, Marathi)
   with voice guidance
 
@@ -43,13 +53,19 @@ Runs end to end on a free hosting stack — see [DEPLOYMENT.md](DEPLOYMENT.md).
 - Election simulation and turnout monitoring from the dashboard
 - Role-scoped accounts: a `SUPER_ADMIN` can create further administrators
   with `ELECTION_OFFICER` or `SUPER_ADMIN` roles
-- Expired sessions are detected and returned to sign-in automatically — a
-  dead token never leaves a logged-in-looking workspace with failing buttons
+- Sessions recover silently via refresh tokens; a truly dead session
+  (revoked/expired beyond refresh) returns the user to sign-in instead of
+  leaving a logged-in-looking workspace with failing buttons
+- Logout revocation persists in the database (`revoked_tokens`), so it
+  survives restarts and multiple instances
 
 **Operations**
-- Observer desk over WebSocket: turnout, terminal health, alerts
+- Observer desk over WebSocket (when `VITE_API_WS_URL` is configured):
+  turnout and alerts, authenticated by role at upgrade
 - Booth sessions, custody chain, and eligibility policies in Field ops
-- Append-only audit log of privileged actions
+- Append-only audit log of privileged actions, with credential redaction
+- CI gates high/critical dependency findings (dated exceptions only —
+  see [audit exceptions](docs/security/audit-exceptions.md))
 
 ---
 
@@ -75,10 +91,12 @@ Runs end to end on a free hosting stack — see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Prerequisites: Node ≥ 20 and a PostgreSQL database (or set
 `USE_SQLITE=true` in `backend/.env` for a file-backed database).
+Copy `backend/.env.example` to `backend/.env` and set the secrets —
+production (`NODE_ENV=production`) refuses to boot without them:
 
 ```bash
 # Backend — port 3000
-cd backend && cp .env.example .env   # set DATABASE_URL / JWT_SECRET, then:
+cd backend && cp .env.example .env   # set DATABASE_URL + secrets, then:
 npm install && npm run db:seed && npm start
 
 # Frontend — port 3002 (second terminal)
@@ -100,17 +118,19 @@ Students `STU0001`–`STU0100` are preloaded on the roll.
 
 ```
  React + Vite SPA
-        │  HTTPS
+        │  HTTPS (HttpOnly cookies)
         ▼
- Express API  ── WebSocket ──▶  Observer desk
+ Express API  ── WebSocket (/ws, authenticated) ──▶  Observer desk
         │
-        ├── PostgreSQL   elections, voters, students, candidates, ballots
-        ├── MongoDB      audit log
-        └── Redis        results cache, rate limiting
+        ├── PostgreSQL   elections, voters(students), candidates,
+        │                participations (who voted) ⟂ ballots (choice)
+        ├── MongoDB      audit log (append-only, redacted)
+        └── Redis        results cache, rate limiting (optional)
 
- Optional adapter: ballot ledger (Hyperledger Fabric). When it is not
- configured, results fall back to a real tally of the ballot records and the
- API reports `source: "database"`.
+ Optional adapter: Hyperledger Fabric ballot anchor (FABRIC_ENABLED).
+ The ledger receives only {ballotId, electionId, receiptHash, castDate}
+ — never voter or choice identifiers — and the database tally is the
+ source of truth when it is not reachable.
 ```
 
 ### Project structure
@@ -118,7 +138,7 @@ Students `STU0001`–`STU0100` are preloaded on the roll.
 ```
 backend/         Node.js + Express API, Sequelize models, seed script
 frontend/        React + Vite app (public pages, admin, voter, observer)
-scripts/         Setup and simulation helpers
+scripts/         CI dependency-audit gate (check-audit.js)
 docs/            Design specifications (architecture, API, security)
 tests/           Test suite
 ```
@@ -129,17 +149,32 @@ tests/           Test suite
 
 Facts about the running system, not aspirational ones:
 
-- Passwords stored as salted bcrypt hashes (cost 12); never in plaintext
-- HTTPS in transit; Helmet sets the HTTP security headers
-- One vote per voter per election, enforced by a unique constraint plus an
-  in-transaction status re-check
-- Ballot choices are never returned by the verification portal or the public
-  results page — only totals and recording confirmation
-- The ballot record does reference the voter, so that a second vote can be
-  refused; that access is limited to administrator roles and every privileged
-  action is written to the append-only audit log
+- Passwords stored as salted bcrypt hashes (cost 12); never in plaintext.
+  Aadhaar numbers exist only as keyed HMAC-SHA256 hashes
+- HTTPS in transit; Helmet sets the HTTP security headers; production
+  refuses to start without explicit secrets (no baked-in defaults)
+- Sessions: 15-minute JWT access tokens in HttpOnly cookies, rotating
+  refresh tokens (hashed at rest, reuse revokes the family), DB-backed
+  logout revocation, CSRF protection on state-changing admin routes
+- Vote casting requires a voter token (identity from the token, never
+  the body); election state and window are re-checked under lock inside
+  the transaction
+- Participation and ballots are separate tables with no shared
+  identifier: the database cannot join who voted to how they voted.
+  Ballot choices are never returned by verification or public results —
+  only totals and recording confirmation
+- Privileged routes are role-checked server-side (status, export,
+  audit, WebSocket upgrade); vote/audit/telemetry payloads never combine
+  voter and choice identifiers, and audit details are credential-redacted
 - Rate limiting on authentication, voting, and results endpoints
-- Short-lived JWTs with CSRF protection on state-changing routes
+
+## Testing & CI
+
+GitHub Actions runs on every push/PR to `main`: backend lint + syntax
+build + test suite, frontend lint + build, gitleaks secret scanning,
+and a dependency-audit gate that fails on high/critical findings
+(dated exceptions only, see
+[audit exceptions](docs/security/audit-exceptions.md)).
 
 ---
 
@@ -147,6 +182,10 @@ Facts about the running system, not aspirational ones:
 
 - **[Deployment guide](DEPLOYMENT.md)** — free-tier stack (Vercel, Render,
   Neon, MongoDB Atlas, Upstash)
+- **[Migration & restore runbook](docs/security/migration-runbook.md)** —
+  backup/restore procedure for the irreversible 2026-12-23 migrations
+- **[Audit exceptions](docs/security/audit-exceptions.md)** — dated,
+  justified high/critical dependency exceptions gating CI
 - **[System architecture](docs/architecture/LIFECYCLE_AND_ROLES.md)** ·
   **[Data model](docs/architecture/DATA_MODEL.md)** ·
   **[API contracts](docs/architecture/API_CONTRACTS.md)** ·
@@ -160,8 +199,16 @@ Facts about the running system, not aspirational ones:
 
 Working and verified end to end: election creation and status flow, voter
 roll import, candidate applications, ballot casting with double-vote
-rejection, receipt verification, public results, audit logging, administrator
-management, and dead-session recovery.
+rejection (per-election participation, fail-closed ledger check),
+receipt verification, public results, audit logging, administrator
+management, cookie sessions with refresh rotation and DB-backed
+revocation, and a gated CI pipeline.
+
+The Hyperledger Fabric integration in `backend/src/services/` is
+opt-in (`FABRIC_ENABLED`) and records only unlinkable ballot anchors;
+results and monitoring run from the database and WebSocket/REST when
+it is absent. There is no biometric authentication, ZKP, or ML service
+in the deployed path.
 
 ---
 

@@ -265,7 +265,7 @@ Validation:
 - voter status active and approved
 - voter eligible for election
 - voter has not already voted
-- biometric hash match
+- biometric hash match **only when the voter has a legacy enrolled hash** — enrolment paths were removed with the fake biometric gate, so voters registered today have no enrolled hash and this check always fails closed; supervisors then use the manual override flow below (POST /verification/manual-override)
 
 Response (verified):
 

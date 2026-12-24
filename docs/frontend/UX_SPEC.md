@@ -21,9 +21,9 @@
 │                                      │
 │         [Election Logo]              │
 │                                      │
-│     ✋ Place Finger to Start         │
+│     Confirm to Continue              │
 │                                      │
-│         [Fingerprint Icon]           │
+│         [Shield Icon]                │
 │                                      │
 │                                      │
 │  ┌────────────────────────────────┐ │
@@ -32,19 +32,19 @@
 └─────────────────────────────────────┘
 ```
 **Time:** 5 seconds  
-**Audio:** "Welcome. Place your finger on the scanner."
+**Audio:** "Welcome. Confirm below to check your eligibility."
 
 ---
 
-**Step 2: Biometric Scan (3-5 seconds)**
+**Step 2: Eligibility Check (3-5 seconds)**
 ```
 ┌─────────────────────────────────────┐
 │                                      │
-│     Scanning Fingerprint...          │
+│     Checking your session...         │
 │                                      │
 │     ┌─────────────────────┐         │
 │     │   [Animated          │         │
-│     │    Fingerprint       │         │
+│     │    Session Shield    │         │
 │     │    Scanning]         │         │
 │     └─────────────────────┘         │
 │                                      │
@@ -53,7 +53,7 @@
 └─────────────────────────────────────┘
 ```
 **Time:** 3-5 seconds  
-**Audio:** "Scanning. Please hold still."
+**Audio:** "Checking your eligibility. Please wait."
 
 ---
 
@@ -170,7 +170,7 @@
 │   │                              │   │
 │   │  Receipt #: 12ABC34          │   │
 │   │  Time: 10:45 AM              │   │
-│   │  Blockchain: 0xAB12...       │   │
+│   │  Ballot ID: a1b2c3d4-...     │   │
 │   └─────────────────────────────┘   │
 │                                      │
 │   📱 Scan to verify later            │
@@ -191,7 +191,7 @@
 | Step | Target | Maximum | Pass Criteria |
 |------|--------|---------|---------------|
 | 1. Welcome | 5s | 10s | ✅ Auto-advance |
-| 2. Biometric | 3s | 10s | ✅ < 10s scan |
+| 2. Eligibility check | 3s | 10s | ✅ < 10s check |
 | 3. Verified | 5s | 15s | ✅ Clear message |
 | 4. Select | 30s | 120s | ✅ Within 2 min |
 | 5. Confirm | 10s | 30s | ✅ Clear confirm |
@@ -307,7 +307,7 @@ function VoterWelcome() {
 |--------|--------|---------|
 | Initial Load | < 2s | < 5s |
 | Page Transition | < 200ms | < 500ms |
-| Biometric Auth | < 3s | < 10s |
+| Eligibility check | < 3s | < 10s |
 | Vote Submit | < 2s | < 5s |
 | Receipt Generate | < 1s | < 3s |
 
@@ -339,7 +339,7 @@ self.addEventListener('install', (event) => {
         '/',
         '/static/css/main.css',
         '/static/js/main.js',
-        '/icons/fingerprint.svg'
+        '/icons/shield.svg'
       ]);
     })
   );
@@ -383,12 +383,12 @@ self.addEventListener('install', (event) => {
 
 ### Vote Verification Tool
 
-**Purpose:** Observer can verify a vote against blockchain
+**Purpose:** Anyone can verify a ballot was recorded (existence only, never the choice)
 
 **UI:**
 ```
 ┌─────────────────────────────────────┐
-│   Verify Vote on Blockchain         │
+│   Verify Ballot Receipt             │
 ├─────────────────────────────────────┤
 │                                      │
 │  Enter Receipt Number:               │
@@ -419,8 +419,8 @@ self.addEventListener('install', (event) => {
 │  Timestamp: 2024-03-15 10:45:23      │
 │  Election: General Election 2024     │
 │                                      │
-│  ✅ Found on Blockchain              │
-│  Block: 12,345                       │
+│  ✅ Ballot Recorded                  │
+│  Cast date: 2024-03-15               │
 │  TX Hash: 0xAB12CD34...              │
 │  Integrity: ✅ Verified              │
 │                                      │
@@ -442,18 +442,14 @@ Response:
   "success": true,
   "verified": true,
   "vote": {
-    "voteId": "uuid",
-    "timestamp": "2024-03-15T10:45:23Z",
-    "blockchainTxId": "0xAB12...",
-    "blockNumber": 12345,
-    "districtId": "uuid",
-    "terminalId": "TERM-001",
-    "integrityVerified": true
+    "ballotId": "uuid",
+    "electionId": "uuid",
+    "castDate": "2024-03-15"
   }
 }
 ```
 
-**Result:** Observer can verify vote against blockchain hash ✅
+**Result:** Verification confirms recording only — voter and choice are never returned ✅
 
 ---
 
@@ -472,7 +468,7 @@ Response:
 │          │ [CHECK] [IGNORE]             │
 ├──────────┼──────────────────────────────┤
 │ 12:15 PM │ HIGH: Multiple failed auth   │
-│ TERM-089 │ 10 failed biometric scans    │
+│ TERM-089 │ 10 failed identity checks    │
 │          │ [REVIEW] [DISMISS]           │
 └──────────┴──────────────────────────────┘
 ```
@@ -509,7 +505,7 @@ Response:
 - [x] Performance targets (< 2s load, < 500ms transitions)
 - [x] Observer dashboard layout defined
 - [x] Vote verification tool specified ✅
-- [x] Verification against blockchain hash ✅
+- [x] Verification confirms recording only — never the choice ✅
 - [x] Fraud alert panel designed
 - [x] Audit log viewer specified
 

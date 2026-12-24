@@ -40,7 +40,7 @@ Welcome to the Observer Training Program for the Secure Election Management Syst
 - > 200 votes/hour from single terminal
 - Multiple fraud alerts from same location
 - Terminal tampering detected
-- Blockchain sync failures
+- Ledger anchor failures (only when FABRIC_ENABLED is set; otherwise the database tally is authoritative)
 
 ---
 

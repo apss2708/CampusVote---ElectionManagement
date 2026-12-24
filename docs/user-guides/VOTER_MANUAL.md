@@ -1,234 +1,94 @@
 # Voter User Manual
 
-## Welcome to the Secure Election Management System
+How to vote in a CampusVote university election from your browser.
 
-This guide will help you cast your vote securely using biometric authentication.
+## Before you vote
 
----
+- You need an approved voter account. Sign in at `/login` with your
+  institutional email or your Aadhaar number, plus your password.
+  (Registration itself is done on the institution's student roll —
+  see an election officer if your account is missing or pending.)
+- The election must be **active**. Check the election name and voting
+  window shown on the ballot screen.
 
-## 📋 Table of Contents
+## Voting process
 
-1. [Before You Vote](#before-you-vote)
-2. [Voting Process](#voting-process)
-3. [Verifying Your Vote](#verifying-your-vote)
-4. [Frequently Asked Questions](#faq)
-5. [Troubleshooting](#troubleshooting)
+### Step 1: Open the ballot
 
----
+Go to `/app/voter` while signed in. The ballot shows the election name
+and how many candidates are running.
 
-## Before You Vote
+### Step 2: Confirm and eligibility check
 
-### Requirements
+Confirm that you are signed in with your own account. The system then
+checks with the election server that your record is eligible and that
+you have not already voted **in this election**. If the check says you
+have already voted, stop — one ballot per voter per election is
+enforced by the server, and there is no override for a normal voter
+session.
 
-✅ **Valid Aadhar Card** - Bring your 12-digit Aadhar number  
-✅ **Registered Fingerprint** - Ensure you're registered in the system  
-✅ **Valid Election** - Check that the election is currently active  
+### Step 3: Choose a candidate
 
-### Registration
+Review the candidate list (name, party/group, manifesto summary) and
+select one candidate.
 
-If you haven't registered:
+### Step 4: Confirm your vote
 
-1. Visit your local election office
-2. Provide your Aadhar card
-3. Complete biometric registration (fingerprint scan)
-4. Receive confirmation via SMS/Email
+Review your selection carefully, then confirm. **This cannot be
+undone.** The server re-checks eligibility, election state, and prior
+participation inside the transaction that records your ballot — if
+the election has closed in the meantime, your vote is rejected rather
+than partially recorded.
 
----
+### Step 5: Save your receipt
 
-## Voting Process
+You receive a receipt with a 64-character receipt token. It confirms a
+ballot was recorded; it does not contain your choice. Keep the token
+somewhere safe — it is the only way to check your ballot later, and it
+cannot be re-issued.
 
-### Step 1: Arrive at Polling Station
+## Verifying your vote
 
-1. Find your assigned polling station
-2. Look for the IoT voting terminal
-3. Wait in queue if necessary
-
-### Step 2: Biometric Authentication
-
-<img src="images/fingerprint-scan.png" alt="Fingerprint Scanner" width="300"/>
-
-1. **Place your finger** on the fingerprint scanner
-2. **Hold steady** for 2-3 seconds
-3. **Wait for confirmation**
-   - ✅ **Green light** = Authentication successful
-   - ❌ **Red light** = Try again
-
-> **Note**: If authentication fails 3 times, consult a poll worker
-
-### Step 3: View Candidates
-
-<img src="images/candidate-list.png" alt="Candidate List" width="400"/>
-
-1. Review all candidates on the screen
-2. Use the **search bar** to find specific candidates
-3. Read candidate information carefully
-
-### Step 4: Select Your Candidate
-
-1. **Tap** on your chosen candidate
-2. Review your selection
-3. Candidate card will be **highlighted**
-
-### Step 5: Confirm Your Vote
-
-<img src="images/confirm-vote.png" alt="Confirm Vote" width="400"/>
-
-1. Verify your selection is correct
-2. Read the confirmation message
-3. Click **"Confirm Vote"** button
-
-> ⚠️ **Warning**: This action cannot be undone!
-
-### Step 6: Receive Receipt
-
-<img src="images/vote-receipt.png" alt="Vote Receipt" width="350"/>
-
-You will receive a **digital receipt** containing:
-
-- ✅ Vote ID
-- ✅ Timestamp
-- ✅ Blockchain Transaction ID
-- ✅ QR Code for verification
-
-**Save this receipt!** You can use it to verify your vote was counted.
-
----
-
-## Verifying Your Vote
-
-### Online Verification
-
-1. Visit: `https://verify.election-system.com`
-2. Enter your **Vote ID** or scan the **QR code**
-3. View confirmation that your vote was recorded
-
-### What You'll See:
-
-```
-✅ Vote Recorded
-Vote ID: VT-2024-ABC123
-Timestamp: 2024-03-15 14:30:22
-Status: CONFIRMED ON BLOCKCHAIN
-Block: 12345
-Transaction: 0xabc...def
-```
-
-> **Privacy Note**: The verification system confirms your vote was counted but does NOT reveal who you voted for.
-
----
+1. Open `/verify` (the public verification portal).
+2. Enter the 64-character receipt token from Step 5.
+3. You will see **Ballot recorded** with the ballot ID, election, and
+   the date it was recorded. Your choice is never shown — that is
+   deliberate. Unknown tokens return "not found".
 
 ## FAQ
 
-### Q: Can I vote multiple times?
-**A:** No. The system uses blockchain technology to prevent double voting. Once you vote, you cannot vote again in the same election.
+**Can I vote twice?**
+No — one ballot per voter per election, enforced by a database
+constraint and re-checked when the ballot is written. You *can* vote
+in other elections.
 
-### Q: What if my fingerprint doesn't work?
-**A:** 
-1. Clean your finger
-2. Try a different finger
-3. Consult a poll worker for manual verification
+**Is my vote secret?**
+Your ballot is stored separately from the record that you voted, with
+no shared identifier, and public pages show only totals. Election
+officers can see *that* you participated, never *how* you voted. Note
+the honest limit: with very small electorates, dates and totals can
+narrow statistical possibilities — treat the receipt token like a
+password.
 
-### Q: Is my vote anonymous?
-**A:** Yes. Your vote is encrypted and stored separately from your identity. Even administrators cannot see who you voted for.
+**I confirmed the wrong candidate. Can I change it?**
+No. Once confirmed, the ballot is final.
 
-### Q: What if I accidentally vote for the wrong candidate?
-**A:** Once you click "Confirm," the vote is final and cannot be changed. Please review carefully before confirming.
+**What if the page says my session expired?**
+Sessions refresh silently in most cases. If you are returned to the
+sign-in page, sign in again and restart from Step 1 — if your ballot
+was already recorded, the eligibility check will tell you.
 
-### Q: Can I see election results immediately?
-**A:** Results are only visible after the election officially ends. Check the Observer Dashboard after the election closes.
+**When are results visible?**
+The public results page (`/results`) shows live totals during voting
+in this deployment; official publication is the election office's
+call at close.
 
-### Q: What happens if the power goes out?
-**A:** IoT terminals have battery backup and offline mode. Your vote will be stored locally and submitted when connectivity is restored.
+## Your rights
 
-### Q: How secure is this system?
-**A:** The system uses:
-- 🔒 Biometric authentication
-- 🔗 Blockchain technology (immutable records)
-- 🔐 End-to-end encryption
-- 🛡️ ML fraud detection
-- 📝 Comprehensive audit logs
-
----
-
-## Troubleshooting
-
-### Problem: "Biometric Authentication Failed"
-
-**Solutions:**
-1. Ensure finger is clean and dry
-2. Press firmly but don't move
-3. Try a different finger
-4. Ask poll worker for assistance
-
-### Problem: "You have already voted"
-
-**Explanation:** You have already cast your vote in this election. The system prevents double voting for security.
-
-**Action:** If this is an error, contact an election official immediately.
-
-### Problem: "Election not active"
-
-**Explanation:** The election has not started or has already ended.
-
-**Action:** Check election dates and times. Voting is only allowed during the official voting period.
-
-### Problem: "Terminal Offline"
-
-**Explanation:** The voting terminal has lost internet connectivity.
-
-**Action:** 
-- Your vote will be stored locally
-- It will automatically sync when connection is restored
-- You can still receive a receipt
-
-### Problem: "Invalid Vote Receipt"
-
-**Explanation:** 
-- QR code may be damaged
-- Vote ID entered incorrectly
-
-**Action:**
-- Re-enter Vote ID carefully
-- Scan QR code again
-- Contact support if issue persists
-
----
-
-## Contact Support
-
-**Election Helpline**: 1800-XXX-XXXX  
-**Email**: support@election-system.com  
-**Hours**: 24/7 during election period
-
----
-
-## Your Rights as a Voter
-
-✅ **Privacy**: Your vote is secret and anonymous  
-✅ **Security**: Your vote is protected by encryption  
-✅ **Verification**: You can verify your vote was counted  
-✅ **Assistance**: Poll workers are available to help  
-✅ **Accessibility**: Terminals support multiple languages  
-
----
-
-## Important Reminders
-
-⚠️ **Do not share** your Vote ID with anyone  
-⚠️ **Do not photograph** the voting screen  
-⚠️ **Do cast your vote** on or before election day  
-⚠️ **Do verify** your vote after casting  
-⚠️ **Do report** any suspicious activity  
-
----
-
-**Thank you for participating in a secure, transparent election!**
-
-Your vote matters. Your vote is secure. Your vote counts.
-
----
-
-*This manual is available in: English | Hindi | Regional Languages*
-
-**Version:** 1.0  
-**Last Updated:** February 2024
+- **Privacy:** your choice is never returned by verification or
+  results pages.
+- **Verification:** you can confirm your ballot was recorded with the
+  receipt token.
+- **Assistance:** contact your institution's election office for
+  account or eligibility problems — there is no SMS/email voting and
+  no biometric step in this system.

@@ -14,7 +14,7 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 
 **Development:** `http://localhost:3000/api/v1`  
 **Staging:** `https://staging-api.election-system.com/api/v1`  
-**Production:** `https://api.election-system.com/api/v1`
+**Production:** `https://<your-render-service>.onrender.com/api/v1`
 
 ---
 
@@ -48,13 +48,13 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 ## Authentication Endpoints
 
 ### 1. Register Voter
-**POST** `/auth/register`
+**POST** `/api/v1/auth/signup-voter` (institutional signup; legacy IoT-era `/api/v1/auth/register-voter` also exists)
 
 **Request:**
 ```json
 {
   "aadharNumber": "123456789012",
-  "biometricTemplate": "base64_encoded_fingerprint",
+  "password": "secret-password",
   "districtId": "uuid",
   "firstName": "John",
   "lastName": "Doe",
@@ -84,43 +84,34 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 
 ---
 
-### 2. Biometric Authentication
-**POST** `/auth/biometric`
+### 2. Refresh Session
+**POST** `/api/v1/auth/refresh`  
+**Auth:** HttpOnly `refresh_token` cookie (scoped to /api/v1/auth), no access token required
 
-**Request:**
-```json
-{
-  "biometricTemplate": "base64_encoded_fingerprint",
-  "terminalId": "TERM-001"
-}
-```
+Rotates the refresh token (single-use) and issues a fresh 15-minute
+access-token cookie. Reusing an already-rotated token revokes the
+whole session family.
 
 **Response (200):**
 ```json
 {
   "success": true,
-  "data": {
-    "token": "jwt_token_here",
-    "expiresIn": 86400,
-    "voter": {
-      "voterId": "uuid",
-      "firstName": "John",
-      "districtId": "uuid",
-      "hasVoted": false
-    }
-  }
+  "token": "jwt_token_here"
 }
 ```
+(Set-Cookie: `auth_token` HttpOnly + replacement `refresh_token` HttpOnly)
 
 **Errors:**
-- 401: Biometric not recognized
-- 403: Voter blocked
-- 500: Server error
+- 401: `REFRESH_INVALID` / `REFRESH_EXPIRED` / `REFRESH_REUSE_DETECTED`
+- 429: Rate limited
+
+(biometric login was removed: it verified a client-supplied hash
+against predictable seeded values and authenticated no one)
 
 ---
 
 ### 3. Admin Login
-**POST** `/auth/admin/login`
+**POST** `/api/v1/auth/admin/login`
 
 **Request:**
 ```json
@@ -147,18 +138,17 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 ## Voting Endpoints
 
 ### 4. Cast Vote
-**POST** `/votes/cast`  
-**Auth:** Required (JWT)
+**POST** `/api/v1/votes/cast`  
+**Auth:** Required — voter-role JWT (access cookie or Bearer). Identity is taken from the token; a body `voterId` that disagrees is rejected (403)
 
 **Request:**
 ```json
 {
-  "voterId": "uuid",
   "electionId": "uuid",
   "candidateId": "uuid",
   "districtId": "uuid",
-  "biometricHash": "sha256_hash",
-  "terminalId": "TERM-001"
+  "terminalId": "TERM-001",
+  "nonce": "optional-client-nonce"
 }
 ```
 
@@ -167,14 +157,13 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 {
   "success": true,
   "data": {
-    "voteId": "uuid",
-    "blockchainTxId": "0xabc123...",
-    "blockNumber": 12345,
+    "voteId": "ballot_uuid",
     "receipt": {
-      "voteId": "uuid",
-      "commitment": "zkp_commitment_hash",
-      "timestamp": "2024-02-09T01:30:00Z",
-      "qrCode": "base64_qr_code"
+      "receiptId": "64-char receipt token (shown once)",
+      "voteId": "ballot_uuid",
+      "electionId": "uuid",
+      "timestamp": 1739000000000,
+      "qrCode": "RECEIPT|..."
     }
   },
   "message": "Vote cast successfully"
@@ -182,35 +171,37 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 ```
 
 **Errors:**
-- 400: Already voted
-- 401: Unauthorized
-- 404: Election not found
-- 422: Election not active
-- 500: Blockchain error
+- 400: Validation failed (missing/invalid fields)
+- 401: Unauthenticated
+- 403: Body voterId does not match the token (or non-voter role)
+- 409: Already voted in this election
+- 500: Cast failed (including election not active / window closed)
 
 ---
 
 ### 5. Verify Vote
-**GET** `/votes/verify/:voteId`
+**GET** `/api/v1/votes/verify/:receiptId` (64-char receipt token from casting)
 
 **Response (200):**
 ```json
 {
   "success": true,
-  "data": {
-    "voteId": "uuid",
-    "status": "CONFIRMED",
-    "blockchainTxId": "0xabc123...",
-    "timestamp": "2024-02-09T01:30:00Z",
-    "verified": true
+  "verified": true,
+  "vote": {
+    "ballotId": "uuid",
+    "electionId": "uuid",
+    "castDate": "2026-12-15"
   }
 }
 ```
 
+Unknown receipt → 404 `{verified: false}`. The response never
+contains the voter, the chosen candidate, or a terminal.
+
 ---
 
 ### 6. Get Results
-**GET** `/votes/results/:electionId`  
+**GET** `/api/v1/results/:electionId` (legacy alias: `/api/v1/votes/results/:electionId`)  
 **Query Params:** `?district=uuid&type=PRELIMINARY`
 
 **Response (200):**
@@ -391,20 +382,20 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 
 | Method | Endpoint | Auth | Role | Description |
 |--------|----------|------|------|-------------|
-| POST | /auth/register | No | Public | Register voter |
-| POST | /auth/biometric | No | Public | Biometric auth |
-| POST | /auth/admin/login | No | Public | Admin login |
-| POST | /votes/cast | Yes | Voter | Cast vote |
-| GET | /votes/verify/:id | No | Public | Verify vote |
-| GET | /votes/results/:electionId | No | Public | Get results |
+| POST | /api/v1/auth/signup-voter | No | Public | Register voter |
+| POST | /api/v1/auth/login-email | No | Public | Voter login (email) |
+| POST | /api/v1/auth/login-aadhaar | No | Public | Voter login (Aadhaar + password) |
+| POST | /api/v1/auth/refresh | Refresh cookie | Voter/Admin | Rotate session |
+| POST | /api/v1/auth/admin/login | No | Public | Admin login |
+| POST | /api/v1/votes/cast | Yes | Voter | Cast vote |
+| GET | /api/v1/votes/verify/:receiptId | No | Public | Verify receipt |
+| GET | /api/v1/results/:electionId | No | Public | Get results |
 | POST | /elections | Yes | Admin | Create election |
 | GET | /elections | Yes | All | List elections |
 | PUT | /elections/:id | Yes | Admin | Update election |
 | POST | /candidates | Yes | Admin | Add candidate |
 | GET | /candidates/:electionId | No | Public | List candidates |
 | GET | /audit | Yes | Observer | Audit logs |
-| GET | /terminals | Yes | Admin | List terminals |
-| POST | /terminals/authorize | Yes | Admin | Authorize MAC |
 
 ---
 
@@ -461,7 +452,7 @@ X-RateLimit-Reset: 1234567890
 
 ---
 
-**See:** [`openapi.yaml`](file:///Users/ayush/Documents/GitHub/ElectionManagement/docs/api/openapi.yaml) for complete OpenAPI 3.0 specification
+**See:** [`openapi.yaml`](../api/openapi.yaml) for complete OpenAPI 3.0 specification
 
 **Document Version:** 1.0  
 **Last Updated:** February 2024

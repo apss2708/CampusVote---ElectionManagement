@@ -31,7 +31,7 @@ This document defines the canonical data model for the Election Management Syste
 ```
 
 **Database:** PostgreSQL `elections` table  
-**Blockchain:** Not stored (metadata only)  
+**Ledger:** ballot anchors only, when FABRIC_ENABLED  
 **API:** `/api/v1/elections`
 
 **Constraints:**
@@ -65,7 +65,7 @@ This document defines the canonical data model for the Election Management Syste
 ```
 
 **Database:** PostgreSQL `candidates` table  
-**Blockchain:** Not stored  
+**Ledger:** ballot anchors only, when FABRIC_ENABLED  
 **API:** `/api/v1/candidates`
 
 **Constraints:**
@@ -102,7 +102,7 @@ This document defines the canonical data model for the Election Management Syste
 ```
 
 **Database:** PostgreSQL `districts` table  
-**Blockchain:** Not stored  
+**Ledger:** ballot anchors only, when FABRIC_ENABLED  
 **API:** `/api/v1/districts`
 
 **Constraints:**
@@ -115,133 +115,63 @@ This document defines the canonical data model for the Election Management Syste
 ## 4. Voters
 
 ### Entity: Voter
-**Description:** Registered voter with biometric data
+**Description:** Registered voter account. There is no biometric data
+anywhere in the schema (the former hash-only gate was removed).
 
-**Schema:**
-```json
-{
-  "voter_id": "uuid",
-  "aadhar_number": "string",
-  "biometric_hash": "string",
-  "district_id": "uuid",
-  "first_name": "string",
-  "last_name": "string",
-  "date_of_birth": "date",
-  "gender": "enum[M, F, OTHER]",
-  "email": "string",
-  "phone_number": "string",
-  "status": "enum[ACTIVE, BLOCKED, PENDING]",
-  "registration_date": "timestamp",
-  "created_at": "timestamp",
-  "updated_at": "timestamp"
-}
-```
+**Schema (PostgreSQL `voters`):**
+- `voter_id` UUID PK
+- `roll_number`, `email` (unique), `full_name`
+- `password` bcrypt hash (cost 12), nullable for roll-imported accounts
+- `aadhar_hash` VARCHAR(64) unique — keyed HMAC-SHA256 of the Aadhaar
+  number (see `backend/src/utils/aadhaar.js`); the plaintext number is
+  never stored
+- `district_id` FK → districts, `admin_id` FK → admin_users (scope)
+- `status` (pending/active/...), `is_approved`, `is_active`
+- `has_voted` BOOLEAN — legacy voter-wide display flag only; duplicate
+  detection is per-election via participations, never this flag
+- `registration_date`, `created_at`, `updated_at`
 
-**Database:** PostgreSQL `voters` table  
-**Blockchain:** NOT stored (privacy)  
-**API:** `/api/v1/voters` (admin only)
-
-**Security:**
-- `biometric_hash`: SHA-256 hash only, never store raw biometric
-- `aadhar_number`: Encrypted at rest
-- PII fields encrypted
-
-**Constraints:**
-- `voter_id`: Primary key, UUID v4
-- `aadhar_number`: Unique, 12 digits
-- `district_id`: Foreign key → districts.district_id
-- Age must be ≥ 18 at election date
+**API:** `/api/v1/auth/*` (signup/login), `/api/v1/voters` (admin)
 
 ---
 
-## 5. Devices / IoT Terminals
+## 5. Participation & Ballots (split by design)
 
-### Entity: IoTTerminal
-**Description:** Physical voting device
+Participation and ballots are separate tables with **no shared
+identifier**, written atomically in one transaction. Nothing in the
+schema joins who voted to how they voted.
 
-**Schema:**
-```json
-{
-  "terminal_id": "string",
-  "mac_address": "string",
-  "district_id": "uuid",
-  "polling_station": "string",
-  "firmware_version": "string",
-  "hardware_version": "string",
-  "status": "enum[ACTIVE, INACTIVE, MAINTENANCE, COMPROMISED]",
-  "last_heartbeat": "timestamp",
-  "battery_level": "integer",
-  "tamper_seal_intact": "boolean",
-  "total_votes_cast": "integer",
-  "authorized": "boolean",
-  "authorized_at": "timestamp",
-  "created_at": "timestamp",
-  "updated_at": "timestamp"
-}
-```
+### Entity: Participation (`participations`)
+- `participation_id` UUID PK
+- `voter_id` FK → voters, `election_id` FK → elections
+- `participated_at` timestamp
+- UNIQUE(`voter_id`, `election_id`) — the double-vote guard
 
-**Database:** MongoDB `iot_terminals` collection  
-**Blockchain:** Terminal ID recorded with each vote  
-**API:** `/api/v1/terminals`
+### Entity: Ballot (`ballots`)
+- `ballot_id` UUID PK (also returned to the voter as `voteId`)
+- `election_id` FK, `candidate_id` FK (nullable), `ranking_payload` JSONB nullable
+- `receipt_hash` VARCHAR(64) UNIQUE — SHA-256 of the voter-held
+  256-bit receipt token (the token itself is never stored)
+- `cast_date` DATE — day granularity only; no voter, terminal, nonce,
+  or precise timestamp exists on this table
 
-**Constraints:**
-- `terminal_id`: Primary key, format "TERM-XXXX-YYYY"
-- `mac_address`: Unique, whitelisted
-- `battery_level`: 0-100
-- `tamper_seal_intact`: Must be true to allow voting
+### Session tables
+- `revoked_tokens` — SHA-256(token) PK + expiry; persistent logout revocation
+- `refresh_tokens` — SHA-256(token) PK, family id, subject
+  (voter/admin), expiry, revocation/replacement chain for rotation
+  and reuse detection
 
----
-
-## 6. Ballots / Votes
-
-### Entity: Vote
-**Description:** Individual cast vote
-
-**Schema (Application Layer):**
-```json
-{
-  "vote_id": "uuid",
-  "election_id": "uuid",
-  "voter_id": "uuid",
-  "candidate_id": "uuid",
-  "district_id": "uuid",
-  "terminal_id": "string",
-  "biometric_hash": "string",
-  "timestamp": "timestamp",
-  "blockchain_tx_id": "string",
-  "blockchain_block": "integer",
-  "encrypted_vote_data": {
-    "encrypted": "string",
-    "iv": "string",
-    "salt": "string",
-    "tag": "string"
-  },
-  "zkp_commitment": "string",
-  "receipt_hash": "string",
-  "created_at": "timestamp"
-}
-```
-
-**Database (PostgreSQL `voting_records`):**
-- Stores: vote_id, election_id, voter_id, district_id, timestamp, blockchain_tx_id
-- Does NOT store: actual vote (candidate_id) - on blockchain only
-
-**Blockchain (Hyperledger Fabric):**
-- Stores: Encrypted vote data, ZKP commitment
-- Key: vote_id
-- Privacy: voter_id ≠ candidate_id (separated)
-
-**API:** `/api/v1/votes/cast` (POST only), `/api/v1/votes/verify` (GET with receipt)
-
-**Security:**
-- Vote content encrypted with election-specific key
-- Voter identity never linked to vote on blockchain
-- ZKP allows verification without disclosure
+**Optional ledger anchor:** when `FABRIC_ENABLED=true`, the ballot
+anchor `{ballotId, electionId, receiptHash, castDate}` may be recorded
+on Hyperledger Fabric (and retried via the outbox with the same
+anchor-only payload). The database ballots table remains the tally
+source of truth.
 
 **Constraints:**
-- One vote per (voter_id, election_id) - enforced by blockchain
-- `vote_id`: Primary key, UUID v4
-- All foreign keys validated before blockchain write
+- One participation per (voter_id, election_id) — unique index, also
+  re-checked inside the casting transaction under voter lock
+- Election state/window re-checked on the locked election row inside
+  the same transaction
 
 ---
 
@@ -263,12 +193,12 @@ This document defines the canonical data model for the Election Management Syste
   "result_type": "enum[PRELIMINARY, FINAL, RECOUNT]",
   "calculated_at": "timestamp",
   "verified": "boolean",
-  "verification_hash": "string"
+  "receipt_hash": "string"
 }
 ```
 
 **Database:** PostgreSQL `election_results` table  
-**Blockchain:** Verification hash stored  
+**Ledger (optional):** tally is computed from `ballots`; no hash needs ledger storage  
 **API:** `/api/v1/results`
 
 **Constraints:**
@@ -297,13 +227,13 @@ This document defines the canonical data model for the Election Management Syste
   "success": "boolean",
   "error_message": "string",
   "metadata": "object",
-  "blockchain_tx_id": "string",
+  "election_id": "string",
   "session_id": "string"
 }
 ```
 
 **Database:** MongoDB `audit_logs` collection  
-**Blockchain:** NOT stored (too verbose)  
+**Ledger:** not stored (audit stays in MongoDB)  
 **API:** `/api/v1/audit`
 
 **Indexes:**
@@ -337,7 +267,7 @@ This document defines the canonical data model for the Election Management Syste
 
 **Hashes:**
 - Use `_hash` suffix
-- Example: `biometric_hash`, `receipt_hash`, `verification_hash`
+- Example: `aadhar_hash`, `receipt_hash`, `token_hash`
 - Algorithm: SHA-256 (64-char hex)
 
 **Encrypted Data:**
@@ -349,9 +279,9 @@ This document defines the canonical data model for the Election Management Syste
 
 ## Data Type Mappings
 
-### PostgreSQL → JSON API → Blockchain
+### PostgreSQL → JSON API
 
-| Concept | PostgreSQL | JSON API | Blockchain (Fabric) |
+| Concept | PostgreSQL | JSON API | Ledger anchor (optional) |
 |---------|-----------|----------|---------------------|
 | ID | UUID | string | string |
 | Name | VARCHAR(200) | string | string |
@@ -394,7 +324,7 @@ PRELIMINARY | FINAL | RECOUNT
 VOTE_CAST | VOTER_REGISTERED | VOTER_AUTHENTICATED |
 ELECTION_CREATED | CANDIDATE_ADDED | TERMINAL_AUTHORIZED |
 FRAUD_DETECTED | ADMIN_LOGIN | OBSERVER_ACCESS |
-BLOCKCHAIN_WRITE | BLOCKCHAIN_READ | RECOUNT_INITIATED
+LEDGER_ANCHOR_RECORDED | LEDGER_ANCHOR_DEFERRED | RECOUNT_INITIATED
 ```
 
 ---
@@ -413,19 +343,16 @@ BLOCKCHAIN_WRITE | BLOCKCHAIN_READ | RECOUNT_INITIATED
 ### Entity-Specific Rules
 
 **Voter:**
-- Age ≥ 18 at election date
-- Aadhar: Exactly 12 digits
-- One biometric per voter
+- Aadhaar (when provided): exactly 12 digits, stored only as keyed HMAC (`aadhar_hash`)
+- No biometric enrolment exists
 
 **Vote:**
-- Must be during election period
-- Voter must be in same district as terminal
-- One vote per voter per election
+- Must be during the election window, re-checked under lock in-transaction
+- One participation per voter per election (unique constraint)
+- Ballot rows carry no voter/terminal/timestamp-precision identifiers
 
 **Terminal:**
-- MAC address must be whitelisted
-- Battery ≥ 20% to accept votes
-- Tamper seal must be intact
+- Removed with the IoT prototype; no terminal rules apply
 
 ---
 
@@ -450,17 +377,17 @@ erDiagram
 
 ---
 
-## API-Database-Blockchain Mapping
+## API-Database-Ledger Mapping
 
-| Entity | PostgreSQL | MongoDB | Blockchain | API Endpoint |
-|--------|-----------|---------|------------|--------------|
-| Election | ✅ Full | ❌ | ❌ | /elections |
+| Entity | PostgreSQL | MongoDB | Ledger anchor (optional) | API Endpoint |
+|--------|-----------|---------|--------------------------|--------------|
+| Election | ✅ Full | ❌ | Anchor only | /elections |
 | Candidate | ✅ Full | ❌ | ❌ | /candidates |
 | District | ✅ Full | ❌ | ❌ | /districts |
-| Voter | ✅ Full | ❌ | ❌ | /voters |
-| Terminal | ❌ | ✅ Full | ❌ | /terminals |
-| Vote | ⚠️ Metadata | ❌ | ✅ Full | /votes |
-| Result | ✅ Full | ❌ | ⚠️ Hash | /results |
+| Voter | ✅ Full (HMAC identifiers) | ❌ | ❌ | /voters |
+| Participation | ✅ Full | ❌ | ❌ | /votes/status |
+| Ballot | ✅ Full | ❌ | ⚠️ Anchor (ballotId+election+receiptHash+date) | /votes |
+| Result | ✅ Full (derived) | ❌ | ❌ | /results |
 | AuditLog | ❌ | ✅ Full | ❌ | /audit |
 
 **Legend:**
@@ -479,7 +406,7 @@ erDiagram
 - [x] Data types mapped across platforms
 - [x] Relationships clearly defined
 - [x] Security considerations documented
-- [x] API-DB-Blockchain mapping complete
+- [x] API-DB-ledger mapping complete
 
 ---
 

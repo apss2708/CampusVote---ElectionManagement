@@ -2,18 +2,25 @@ openapi: 3.0.3
 info:
   title: Secure Election Management System API
   description: |
-    Blockchain-based election management system with biometric authentication,
-    IoT terminals, and ML fraud detection.
+    Election management for universities: cookie sessions with rotating
+    refresh tokens, per-election participation split from anonymized
+    ballots, receipt verification without choice disclosure. Optional
+    Fabric ballot anchors (FABRIC_ENABLED) record no voter/choice data.
     
     ## Authentication
-    Most endpoints require JWT authentication. Include the token in the Authorization header:
+    Browser sessions use HttpOnly cookies: a 15-minute JWT access token
+    (`auth_token`) renewed by a rotating refresh cookie via
+    `POST /auth/refresh`. API clients may instead send
+    `Authorization: Bearer <jwt>`.
     ```
     Authorization: Bearer <your_jwt_token>
     ```
     
     ## Rate Limiting
-    - 100 requests per 15 minutes per IP
-    - Voting endpoints: 10 requests per hour per voter
+    - General API: 100 requests per 15 minutes per IP
+    - Auth endpoints: 5 failed attempts per 15 minutes per IP
+    - Vote casting: 5 failed attempts per hour per IP
+    - Results: 30 requests per minute per IP
     
     ## Error Responses
     All error responses follow this format:
@@ -27,7 +34,7 @@ info:
   version: 1.0.0
   contact:
     name: API Support
-    email: api@election-system.com
+    email: (institution election office)
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -35,9 +42,9 @@ info:
 servers:
   - url: http://localhost:3000/api/v1
     description: Local development
-  - url: https://staging-api.election-system.com/api/v1
+  - url: https://<your-render-service>.onrender.com/api/v1
     description: Staging environment
-  - url: https://api.election-system.com/api/v1
+  - url: http://localhost:3000/api/v1
     description: Production environment
 
 tags:
@@ -57,11 +64,11 @@ tags:
     description: Voter management
 
 paths:
-  /auth/register:
+  /auth/signup-voter:
     post:
       tags: [Authentication]
       summary: Register a new voter
-      description: Register voter with Aadhar and biometric template
+      description: Register voter (institutional signup; Aadhaar stored only as keyed HMAC)
       requestBody:
         required: true
         content:
@@ -70,17 +77,12 @@ paths:
               type: object
               required:
                 - aadharNumber
-                - biometricTemplate
                 - districtId
               properties:
                 aadharNumber:
                   type: string
                   pattern: '^\d{12}$'
                   example: "123456789012"
-                biometricTemplate:
-                  type: string
-                  description: SHA-256 hash of fingerprint
-                  example: "a1b2c3d4e5f6..."
                 districtId:
                   type: string
                   format: uuid
@@ -114,27 +116,17 @@ paths:
         '500':
           description: Server error
 
-  /auth/biometric:
+  /auth/refresh:
     post:
       tags: [Authentication]
-      summary: Authenticate voter with biometric
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - biometricTemplate
-                - terminalId
-              properties:
-                biometricTemplate:
-                  type: string
-                terminalId:
-                  type: string
+      summary: Rotate session (refresh-token exchange)
+      description: >-
+        Exchange the HttpOnly refresh_token cookie for a fresh access
+        token pair. The presented refresh token is single-use; reuse
+        revokes the whole session family (REFRESH_REUSE_DETECTED).
       responses:
         '200':
-          description: Authentication successful
+          description: Session rotated (new auth_token + refresh_token cookies)
           content:
             application/json:
               schema:
@@ -144,11 +136,19 @@ paths:
                     type: boolean
                   token:
                     type: string
-                    description: JWT token
-                  voter:
-                    $ref: '#/components/schemas/Voter'
+                    description: New access JWT (also set as HttpOnly cookie)
         '401':
-          description: Authentication failed
+          description: Refresh token invalid, expired, or reuse detected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                    enum: [REFRESH_INVALID, REFRESH_EXPIRED, REFRESH_REUSE_DETECTED]
 
   /auth/admin/login:
     post:
@@ -197,16 +197,15 @@ paths:
             schema:
               type: object
               required:
-                - voterId
                 - electionId
                 - candidateId
                 - district
-                - biometricHash
                 - terminalId
               properties:
                 voterId:
                   type: string
                   format: uuid
+                  description: Optional legacy field. Identity is taken from the access token; a mismatching value is rejected with 403.
                 electionId:
                   type: string
                   format: uuid
@@ -216,8 +215,6 @@ paths:
                 district:
                   type: string
                   format: uuid
-                biometricHash:
-                  type: string
                 terminalId:
                   type: string
       responses:
@@ -234,27 +231,33 @@ paths:
                     type: string
                   voteId:
                     type: string
-                  blockchainTxId:
-                    type: string
+                    format: uuid
+                    description: Ballot id
                   receipt:
                     type: object
+                    description: Contains receiptId (64-char token shown once), voteId, electionId, timestamp, qrCode
         '400':
-          description: Already voted or invalid data
+          description: Validation failed
         '401':
-          description: Unauthorized
+          description: Unauthenticated
+        '403':
+          description: Body voterId does not match token, or non-voter role
+        '409':
+          description: Already voted in this election
 
-  /votes/verify/{voteId}:
+  /votes/verify/{receiptId}:
     get:
       tags: [Votes]
       summary: Verify a cast vote
-      description: Verify vote integrity and retrieve vote receipt details
+      description: Confirm a ballot was recorded from its receipt token. Returns ballot id, election and cast date only — never voter, choice or terminal.
       parameters:
-        - name: voteId
+        - name: receiptId
           in: path
           required: true
           schema:
             type: string
-            format: uuid
+            pattern: '^[A-Fa-f0-9]{64}$'
+          description: 64-character receipt token issued at cast time
       responses:
         '200':
           description: Vote verification successful
@@ -269,19 +272,512 @@ paths:
                   data:
                     type: object
                     properties:
-                      voteId:
+                      ballotId:
+                        type: string
+                        format: uuid
+                      electionId:
+                        type: string
+                        format: uuid
+                      castDate:
+                        type: string
+                        format: date
+                      verified:
+                        type: boolean
+                        example: true
+        '404':
+          description: Vote not found
+
+  /votes/results/{electionId}:
+    get:
+      tags: [Votes]
+      summary: Get election results
+      parameters:
+        - name: electionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: district
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [PRELIMINARY, FINAL, RECOUNT]
+      responses:
+        '200':
+          description: Results retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      electionId:
+                        type: string
+                        format: uuid
+                      electionName:
+                        type: string
+                      status:
+                        type: string
+                        enum: [SCHEDULED, ACTIVE, COMPLETED, CANCELLED]
+                      totalVotes:
+                        type: integer
+                      results:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            candidateId:
+                              type: string
+                              format: uuid
+                            candidateName:
+                              type: string
+                            partyName:
+                              type: string
+                            voteCount:
+                              type: integer
+                            percentage:
+                              type: number
+                              format: float
+                            rank:
+                              type: integer
+                      generatedAt:
+                        type: string
+                        format: date-time
+
+  /elections:
+    get:
+      tags: [Elections]
+      summary: List all elections
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Elections list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  elections:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Election'
+    post:
+      tags: [Elections]
+      summary: Create new election
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ElectionInput'
+      responses:
+        '201':
+          description: Election created
+        '403':
+          description: Admin access required
+
+  /candidates:
+    post:
+      tags: [Candidates]
+      summary: Add candidate to election
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - electionId
+                - candidateName
+                - partyName
+              properties:
+                electionId:
+                  type: string
+                  format: uuid
+                candidateName:
+                  type: string
+                  example: "John Smith"
+                partyName:
+                  type: string
+                  example: "Democratic Party"
+                partySymbol:
+                  type: string
+                  example: "🦅"
+                age:
+                  type: integer
+                  minimum: 25
+                manifesto:
+                  type: string
+                photoUrl:
+                  type: string
+                  format: uri
+      responses:
+        '201':
+          description: Candidate added successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      candidateId:
                         type: string
                         format: uuid
                       status:
                         type: string
-                        enum: [CONFIRMED, PENDING, REJECTED]
-                        example: CONFIRMED
-                      blockchainTxId:
+                        enum: [ACTIVE, WITHDRAWN, DISQUALIFIED]
+        '400':
+          description: Invalid input or duplicate candidate
+        '403':
+          description: Admin access required
+        '422':
+          description: Election not in SCHEDULED status
+
+  /candidates/{electionId}:
+    get:
+      tags: [Candidates]
+      summary: List candidates for an election
+      parameters:
+        - name: electionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Candidates retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      candidates:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            candidateId:
+                              type: string
+                              format: uuid
+                            candidateName:
+                              type: string
+                            partyName:
+                              type: string
+                            partySymbol:
+                              type: string
+                            photoUrl:
+                              type: string
+                            age:
+                              type: integer
+                            status:
+                              type: string
+                              enum: [ACTIVE, WITHDRAWN, DISQUALIFIED]
+        '404':
+          description: Election not found
+
+  /terminals:
+    get:
+      tags: [IoT]
+      summary: List all IoT voting terminals
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ONLINE, OFFLINE, MAINTENANCE, COMPROMISED, TAMPERED]
+        - name: districtId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Terminals retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      terminals:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            terminalId:
+                              type: string
+                            macAddress:
+                              type: string
+                            districtId:
+                              type: string
+                              format: uuid
+                            status:
+                              type: string
+                            lastHeartbeat:
+                              type: string
+                              format: date-time
+                            batteryLevel:
+                              type: integer
+                            tamperSealIntact:
+                              type: boolean
+        '403':
+          description: Admin access required
+
+  /terminals/authorize:
+    post:
+      tags: [IoT]
+      summary: Authorize a new terminal by MAC address
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - terminalId
+                - macAddress
+                - districtId
+              properties:
+                terminalId:
+                  type: string
+                  example: "TERM-001"
+                macAddress:
+                  type: string
+                  pattern: '^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$'
+                  example: "00:1B:44:11:3A:B7"
+                districtId:
+                  type: string
+                  format: uuid
+                pollingStation:
+                  type: string
+      responses:
+        '201':
+          description: Terminal authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      terminalId:
                         type: string
-                        example: "0xabc123..."
-                      timestamp:
+                      authorized:
+                        type: boolean
+                      authorizedAt:
                         type: string
                         format: date-time
+        '400':
+          description: Invalid MAC address or duplicate terminal
+        '403':
+          description: Admin access required
+
+  /audit:
+    get:
+      tags: [Audit]
+      summary: Get audit logs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: eventType
+          in: query
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+        - name: skip
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Audit logs retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  logs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLog'
+                  pagination:
+                    type: object
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Voter:
+      type: object
+      properties:
+        voterId:
+          type: string
+          format: uuid
+        aadharNumber:
+          type: string
+        districtId:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        phoneNumber:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, BLOCKED, PENDING]
+        createdAt:
+          type: string
+          format: date-time
+
+    Election:
+      type: object
+      properties:
+        electionId:
+          type: string
+          format: uuid
+        electionName:
+          type: string
+        electionType:
+          type: string
+          enum: [GENERAL, LOCAL, REFERENDUM, BY_ELECTION]
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [SCHEDULED, ACTIVE, COMPLETED, CANCELLED]
+
+    ElectionInput:
+      type: object
+      required:
+        - electionName
+        - electionType
+        - startDate
+        - endDate
+      properties:
+        electionName:
+          type: string
+        electionType:
+          type: string
+          enum: [GENERAL, LOCAL, REFERENDUM]
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        description:
+          type: string
+
+    AuditLog:
+      type: object
+      properties:
+        _id:
+          type: string
+        eventType:
+          type: string
+        userId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        success:
+          type: boolean
+        ipAddress:
+          type: string
+        metadata:
+          type: object
+
+          description: 64-character receipt token issued at cast time
+      responses:
+        '200':
+          description: Vote verification successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      ballotId:
+                        type: string
+                        format: uuid
+                      electionId:
+                        type: string
+                        format: uuid
+                      castDate:
+                        type: string
+                        format: date
                       verified:
                         type: boolean
                         example: true
