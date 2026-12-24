@@ -58,6 +58,8 @@ const initWebSocketServer = (server) => {
     });
 
     wss.on('connection', (ws, req) => {
+        // Identity attached by verifyClient at upgrade; used for audience routing.
+        ws.cvUser = req.user || null;
         logger.info('New WebSocket connection established', { ip: req.socket.remoteAddress });
         
         // Send initial connection success message
@@ -98,15 +100,27 @@ const initWebSocketServer = (server) => {
 };
 
 /**
- * Broadcasts a message to all connected clients
- * @param {string} type - Event type (e.g., 'VOTE_CAST', 'FRAUD_ALERT')
- * @param {Object} payload - Data payload to send
+ * Audience policy per event type. Operational events never reach voter
+ * clients; student-record events are admin-only. Default: admin+observer.
  */
-const broadcastMessage = (type, payload) => {
+const audienceForType = (type) => {
+    if (type === 'SOS_ALERT') return ['admin', 'observer', 'supervisor'];
+    if (type.startsWith('STUDENT_') || type.startsWith('STUDENTS_')) return ['admin'];
+    return ['admin', 'observer'];
+};
+
+/**
+ * Broadcasts a message to connected clients in the event's audience.
+ * @param {string} type - Event type (e.g., 'VOTE_CAST', 'FRAUD_ALERT')
+ * @param {Object} payload - Data payload to send (allowlisted by callers)
+ * @param {string[]} [audienceRoles] - override audience (defaults per type)
+ */
+const broadcastMessage = (type, payload, audienceRoles) => {
     if (!wss) {
         logger.warn('WebSocket server not initialized; cannot broadcast message');
         return;
     }
+    const audience = audienceRoles || audienceForType(type);
 
     const message = JSON.stringify({
         type,
@@ -116,13 +130,13 @@ const broadcastMessage = (type, payload) => {
 
     let clientCount = 0;
     wss.clients.forEach((client) => {
-        if (client.readyState === 1) { // 1 = OPEN
+        if (client.readyState === 1 && audience.includes(client.cvUser?.role)) { // 1 = OPEN
             client.send(message);
             clientCount++;
         }
     });
 
-    logger.info('WebSocket broadcast sent', { type, clientsMessaged: clientCount });
+    logger.info('WebSocket broadcast sent', { type, clientsMessaged: clientCount, audience });
 };
 
 /**
@@ -160,6 +174,7 @@ const broadcastVoteCast = (voteData) => {
 
 module.exports = {
     initWebSocketServer,
+    audienceForType,
     broadcastMessage,
     broadcastVoteTally,
     broadcastBlockEvent,

@@ -40,7 +40,10 @@ router.post('/sos', authenticate, async (req, res) => {
         };
 
         try {
-            broadcastMessage('SOS_ALERT', payload);
+            // Broadcast copy excludes raisedBy (voter identity); the full
+            // payload is retained in the admin-only audit record below.
+            const { raisedBy, ...broadcastPayload } = payload;
+            broadcastMessage('SOS_ALERT', broadcastPayload);
         } catch (error) {
             logger.warn('Failed to broadcast SOS alert over WebSocket', { error: error.message });
         }

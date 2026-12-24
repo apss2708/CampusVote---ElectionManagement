@@ -275,12 +275,13 @@ router.post('/alerts', async (req, res) => {
         // Broadcast alert to all connected WebSocket clients (dashboards)
         try {
             const { broadcastMessage } = require('../services/websocket.service.js');
+            // Minimized broadcast: no voter/terminal identifiers (the full
+            // record stays in the admin-only audit log). Audience is
+            // admin/observer per websocket.service audience policy.
             broadcastMessage('FRAUD_ALERT', {
                 alertId: auditLog.event_id || auditLog._id,
                 severity,
                 alertType,
-                voterId,
-                terminalId,
                 district,
                 electionId,
                 reason,

@@ -366,7 +366,8 @@ class VoteService {
 
             try {
                 const { broadcastMessage } = require('./websocket.service.js');
-                broadcastMessage('VOTE_CAST', { electionId, candidateId, district: districtId, timestamp: requestTs });
+                // No candidate or precise timing in live events (admin/observer audience only).
+                broadcastMessage('VOTE_CAST', { electionId, castDate: new Date(requestTs).toISOString().slice(0, 10) });
             } catch (error) {
                 logger.warn('WebSocket broadcast skipped', { error: error.message });
             }
