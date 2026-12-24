@@ -11,7 +11,6 @@
 -- is exactly what must not exist), so they are discarded. Saga rows are
 -- bookkeeping only; ballots/participations are unaffected.
 
-BEGIN;
 
 DO $$
 DECLARE r record;
@@ -40,4 +39,3 @@ BEGIN
     END IF;
 END $$;
 
-COMMIT;

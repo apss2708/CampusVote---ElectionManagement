@@ -9,6 +9,8 @@
  * additive-only and the migrations perform the irreversible transforms
  * (see docs/security/migration-runbook.md). Idempotent by design.
  */
+// This release step is the one sanctioned schema-sync in production.
+process.env.CAMPUSVOTE_FORCE_SYNC = '1';
 const { initializeDatabases, closeDatabases } = require('./index.js');
 
 (async () => {

@@ -20,7 +20,6 @@
 -- Take one before applying:
 --   pg_dump "$DATABASE_URL" -Fc -f pre-20261223.dump
 
-BEGIN;
 
 -- 1. New tables (IF NOT EXISTS keeps this safe on databases where
 --    sequelize.sync() already created them from the new models).
@@ -122,4 +121,3 @@ END $$;
 DROP TABLE IF EXISTS voting_records;
 ALTER TABLE voters DROP COLUMN IF EXISTS biometric_hash;
 
-COMMIT;

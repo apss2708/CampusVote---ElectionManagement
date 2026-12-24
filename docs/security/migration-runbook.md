@@ -11,6 +11,27 @@ production database.
 | 2 | `backend/src/db/migrations/20261223_revoked_tokens.sql` | Creates `revoked_tokens` | Yes (`DROP TABLE revoked_tokens`) |
 | 3 | `backend/src/db/migrate-aadhaar-hash.js` (`node src/db/migrate-aadhaar-hash.js`) | Backfills `voters.aadhar_hash` (HMAC), drops plaintext `aadhar_number` | **No** — plaintext is unrecoverable after drop. Rollback = restore backup. |
 
+## Release-step ownership (production)
+
+The Render start command is `npm run start:migrate`, which runs in order:
+
+1. `npm run db:sync` — the **only** sanctioned schema sync
+   (`CAMPUSVOTE_FORCE_SYNC=1`); creates tables on a fresh database.
+   Server boot itself **skips** `sequelize.sync()` in production, so
+   schema can only change via this explicit step + reviewed migrations.
+   Starting the server directly against an unprepared production
+   database fails fast instead of mutating schema implicitly.
+2. `npm run db:migrate` — versioned SQL migrations under a Postgres
+   advisory lock (safe if multiple instances boot at once). Applied
+   checksums are verified: editing an already-applied migration file
+   fails the run nonzero. The runner owns the transaction (files must
+   not contain BEGIN/COMMIT).
+3. `npm run db:aadhaar` — Aadhaar HMAC backfill (idempotent).
+4. `npm start` — the server.
+
+All connections to Neon use verified TLS (`rejectUnauthorized: true`);
+local development uses the host/password branch without SSL.
+
 ## Before applying (all environments)
 
 1. **Backup.** Use a `pg_dump` whose major version matches the server
@@ -82,3 +103,11 @@ Neon branch, then redeploying the previous application version.
   absent). Re-ran all four migrations against the restored copy:
   all idempotent no-ops, counts unchanged. Scratch instance stopped
   and removed; dump retained locally only (never committed).
+- Migration-determinism rehearsal (2026-12-24): tampering a tracked
+  checksum makes `db:migrate` exit 1 with a mismatch error; restoring
+  the row returns exit 0. Full `start:migrate` chain verified on an
+  existing DB and on a fresh empty DB (26 tables, `/ready` ready,
+  bootstrap admin login and seed work). Direct production `npm start`
+  against an empty DB exits 1 by design (sync skipped). Neon TLS
+  verified through the app's Sequelize config with
+  `rejectUnauthorized: true`.

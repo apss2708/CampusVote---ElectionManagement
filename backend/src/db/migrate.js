@@ -14,7 +14,7 @@ const pool = new Pool(
     process.env.DATABASE_URL
         ? {
             connectionString: process.env.DATABASE_URL,
-            ssl: { rejectUnauthorized: false },
+            ssl: { rejectUnauthorized: true },
             max: 20,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 10000,
@@ -67,7 +67,9 @@ const runSqlMigration = async (client, migrationName, sql) => {
     if (existing.rowCount > 0) {
         const previousChecksum = existing.rows[0].checksum;
         if (previousChecksum && previousChecksum !== sqlHash) {
-            console.warn(`⚠️  Migration file changed after execution: ${migrationName}`);
+            // Fail closed: an applied migration must never be edited in
+            // place. Restore the original file or add a new migration.
+            throw new Error(`Migration checksum mismatch for ${migrationName}: file changed after execution. Restore the original file or add a new migration.`);
         }
         return false;
     }
@@ -120,6 +122,9 @@ async function runMigration(options = {}) {
     const resetSchema = Boolean(options.resetSchema);
 
     try {
+        // Serialize concurrent migration runners (multiple instances
+        // booting at once): session-level advisory lock on this client.
+        await client.query("SELECT pg_advisory_lock(hashtext('campusvote-schema-migrations'))");
         console.log('🗄️  Starting database migration...');
 
         if (resetSchema) {
@@ -142,6 +147,7 @@ async function runMigration(options = {}) {
         console.error('❌ Migration failed:', error.message);
         throw error;
     } finally {
+        await client.query("SELECT pg_advisory_unlock(hashtext('campusvote-schema-migrations'))").catch(() => {});
         client.release();
         await pool.end();
     }
@@ -150,7 +156,10 @@ async function runMigration(options = {}) {
 // Run migration if called directly
 if (require.main === module) {
     const resetSchema = process.argv.includes('--reset') || isTruthy(process.env.DB_MIGRATE_RESET, false);
-    runMigration({ resetSchema }).catch(console.error);
+    runMigration({ resetSchema }).catch((error) => {
+        console.error('❌ Migration failed:', error.message);
+        process.exit(1);
+    });
 }
 
 module.exports = runMigration;

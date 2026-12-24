@@ -31,9 +31,12 @@ let sequelizeOptions = {
 // options.url is ignored when the constructor args are undefined — so the
 // URI is passed as the first constructor argument further below.
 if (DATABASE_URL) {
+    // Verify the provider certificate (Neon/public CAs validate against
+    // the system bundle). Local dev does not use DATABASE_URL, so the
+    // no-SSL host branch below is unaffected.
     sequelizeOptions.dialectOptions = {
         ssl: {
-            rejectUnauthorized: false,
+            rejectUnauthorized: true,
         },
     };
 } else {
@@ -980,8 +983,17 @@ const initializeDatabases = async () => {
     // makes a brand-new database (e.g. a fresh Neon branch) bootable.
     await ensureContextSchemas();
     await ensurePrerequisiteTables();
-    await sequelize.sync();
-    console.log('✅ Sequelize models synced');
+    // Schema ownership: production schema is created only by the explicit
+    // release step (db:sync, CAMPUSVOTE_FORCE_SYNC=1) followed by versioned
+    // migrations — server boot never mutates schema implicitly. Dev/test
+    // keeps convenient auto-sync.
+    const forceSync = process.env.CAMPUSVOTE_FORCE_SYNC === '1';
+    if (process.env.NODE_ENV === 'production' && !forceSync) {
+        console.log('ℹ️  Production: schema sync skipped (run npm run db:sync as the release step)');
+    } else {
+        await sequelize.sync();
+        console.log('✅ Sequelize models synced');
+    }
 
     await ensureSchemaCompatibility();
 

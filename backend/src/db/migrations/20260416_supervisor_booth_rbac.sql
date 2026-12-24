@@ -3,15 +3,14 @@
 -- Date: 2026-04-16
 -- =============================================
 
-BEGIN;
 
 -- Tolerate managed-Postgres privilege restrictions (Neon etc.):
-DO $
+DO $$
 BEGIN
     CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE 'uuid-ossp extension unavailable, continuing';
-END $;
+END $$;
 
 -- -----------------------------------------------------------------
 -- 1) Expand admin role check to include SUPERVISOR and AUDITOR roles
@@ -335,4 +334,3 @@ CREATE INDEX IF NOT EXISTS idx_custody_events_terminal_id ON custody_events(term
 CREATE INDEX IF NOT EXISTS idx_custody_events_actor_admin_id ON custody_events(actor_admin_id);
 CREATE INDEX IF NOT EXISTS idx_custody_events_created_at ON custody_events(created_at DESC);
 
-COMMIT;
