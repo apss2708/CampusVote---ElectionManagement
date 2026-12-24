@@ -62,18 +62,32 @@ function endDeadSession() {
 
 // Silent session renewal: access tokens are short-lived (15m); the
 // rotating refresh cookie mints a new pair without a page reload.
-// Concurrent 401s share a single in-flight refresh.
+// Concurrent 401s share a single in-flight refresh, and the Web Locks
+// API serializes refreshes ACROSS tabs so two tabs never present the
+// same single-use refresh token concurrently (which the server treats
+// as reuse and revokes the family). Tabs that lose the lock race read
+// the already-rotated cookie from the shared jar when they proceed.
 let refreshPromise = null;
 function tryRefresh() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      try {
+      const doRefresh = async () => {
         const res = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
         });
         return res.ok;
+      };
+      try {
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+          return await navigator.locks.request(
+            'campusvote-refresh',
+            { mode: 'exclusive' },
+            doRefresh,
+          );
+        }
+        return await doRefresh();
       } catch {
         return false;
       } finally {

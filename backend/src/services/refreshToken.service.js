@@ -35,6 +35,13 @@ async function issueRefreshToken({ subjectType, subjectId, familyId = crypto.ran
     return { token, familyId, expiresAt };
 }
 
+async function revokeFamilyRows(familyId) {
+    await RefreshToken.update(
+        { revoked_at: new Date() },
+        { where: { family_id: familyId, revoked_at: null } }
+    );
+}
+
 async function rotateRefreshToken(presented) {
     if (!presented) throw new RefreshTokenError('Refresh token is required', 'REFRESH_INVALID');
 
@@ -43,49 +50,75 @@ async function rotateRefreshToken(presented) {
     // the throw would roll the revocation back — the bug this avoids.)
     const existing = await RefreshToken.findByPk(hashToken(presented));
     if (existing && existing.revoked_at) {
-        await RefreshToken.update(
-            { revoked_at: new Date() },
-            { where: { family_id: existing.family_id, revoked_at: null } }
-        );
+        await revokeFamilyRows(existing.family_id);
         throw new RefreshTokenError('Refresh token reuse detected; session family revoked', 'REFRESH_REUSE_DETECTED');
     }
 
-    return sequelize.transaction(async (tx) => {
-        const row = await RefreshToken.findByPk(hashToken(presented), {
-            transaction: tx,
-            lock: tx.LOCK.UPDATE,
+    // Busy-retry: on sqlite a concurrent BEGIN IMMEDIATE can surface as
+    // SQLITE_BUSY before the loser ever reads the row. Retry briefly so
+    // the loser reaches the revoked check (and family revocation below)
+    // instead of failing with a raw driver error.
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        return await sequelize.transaction({ transactionType: 'IMMEDIATE' }, async (tx) => {
+            const row = await RefreshToken.findByPk(hashToken(presented), {
+                transaction: tx,
+                lock: tx.LOCK.UPDATE,
+            });
+            if (!row) throw new RefreshTokenError('Refresh token not recognized', 'REFRESH_INVALID');
+            if (row.revoked_at) {
+                // Lost a concurrent rotation race. Strict posture: this is
+                // indistinguishable from replay, so the family dies (the
+                // frontend serializes legitimate multi-tab refreshes with
+                // the Web Locks API — see frontend/src/api/client.js).
+                // The revocation itself happens in the catch below, outside
+                // the transaction that is about to roll back.
+                const err = new RefreshTokenError('Refresh token reuse detected; session family revoked', 'REFRESH_REUSE_DETECTED');
+                err.familyId = row.family_id;
+                throw err;
+            }
+            if (new Date(row.expires_at) < new Date()) {
+                throw new RefreshTokenError('Refresh token expired', 'REFRESH_EXPIRED');
+            }
+
+            const token = generateToken();
+            const newHash = hashToken(token);
+            const expiresAt = new Date(Date.now() + REFRESH_TTL_MS);
+            await RefreshToken.create({
+                token_hash: newHash,
+                family_id: row.family_id,
+                subject_type: row.subject_type,
+                subject_id: row.subject_id,
+                expires_at: expiresAt,
+            }, { transaction: tx });
+            await row.update(
+                { revoked_at: new Date(), replaced_by_hash: newHash },
+                { transaction: tx }
+            );
+
+            return {
+                token,
+                familyId: row.family_id,
+                subjectType: row.subject_type,
+                subjectId: row.subject_id,
+            };
         });
-        if (!row) throw new RefreshTokenError('Refresh token not recognized', 'REFRESH_INVALID');
-        if (row.revoked_at) {
-            // Lost a concurrent rotation race; the winner already rotated.
-            throw new RefreshTokenError('Refresh token reuse detected; session family revoked', 'REFRESH_REUSE_DETECTED');
+      } catch (error) {
+        if (error.code === 'REFRESH_REUSE_DETECTED' && error.familyId) {
+            await revokeFamilyRows(error.familyId).catch(() => {});
+            throw error;
         }
-        if (new Date(row.expires_at) < new Date()) {
-            throw new RefreshTokenError('Refresh token expired', 'REFRESH_EXPIRED');
+        const busy = /locked|busy/i.test(error.message || '') || error.parent?.code === 'SQLITE_BUSY';
+        if (busy && attempt < 3) {
+            await sleep(75 * (attempt + 1));
+            continue;
         }
-
-        const token = generateToken();
-        const newHash = hashToken(token);
-        const expiresAt = new Date(Date.now() + REFRESH_TTL_MS);
-        await RefreshToken.create({
-            token_hash: newHash,
-            family_id: row.family_id,
-            subject_type: row.subject_type,
-            subject_id: row.subject_id,
-            expires_at: expiresAt,
-        }, { transaction: tx });
-        await row.update(
-            { revoked_at: new Date(), replaced_by_hash: newHash },
-            { transaction: tx }
-        );
-
-        return {
-            token,
-            familyId: row.family_id,
-            subjectType: row.subject_type,
-            subjectId: row.subject_id,
-        };
-    });
+        throw error;
+      }
+    }
+    // Unreachable: the loop always returns or throws.
+    throw new RefreshTokenError('Refresh token rotation contention', 'REFRESH_INVALID');
 }
 
 async function revokeFamilyByToken(presented) {
