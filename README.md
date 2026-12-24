@@ -155,7 +155,8 @@ Facts about the running system, not aspirational ones:
   refuses to start without explicit secrets (no baked-in defaults)
 - Sessions: 15-minute JWT access tokens in HttpOnly cookies, rotating
   refresh tokens (hashed at rest, reuse revokes the family), DB-backed
-  logout revocation, CSRF protection on state-changing admin routes
+  logout revocation, and CSRF enforcement on every cookie-authenticated
+  unsafe request (bearer-token clients are exempt by policy)
 - Vote casting requires a voter token (identity from the token, never
   the body); election state and window are re-checked under lock inside
   the transaction

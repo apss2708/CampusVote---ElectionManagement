@@ -47,7 +47,7 @@ provided" so nobody mistakes them for protections.
 | Privilege escalation via UI/localStorage | Server-side role + ownership checks on every privileged route; localStorage holds only non-authoritative profile display data |
 | Token theft (XSS) | Access token in HttpOnly cookie (JS cannot read it); 15-min expiry; unique `jti` so revocation is per-session |
 | Token theft (leaked/replayed refresh) | Refresh tokens hashed at rest, single-use with rotation; reuse of a rotated token revokes the whole family; logout revokes both tokens in DB |
-| CSRF on admin actions | Double-submit cookie HMAC-bound to admin identity, enforced in production |
+| CSRF on cookie-authenticated mutations | Central guard: every unsafe cookie-authenticated request (any role) must present the HMAC-bound CSRF token; bearer clients exempt by policy; pre-auth endpoints exempt |
 | Forged audit entries | Audit creation restricted to admins; audit details credential-redacted before persist |
 | Session fixation via dead token | Dead-token 401s clear cookies server-side; client refreshes once, then returns to sign-in |
 | Credential stuffing | Login rate limiting (failures only), bcrypt cost 12 |

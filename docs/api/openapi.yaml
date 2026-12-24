@@ -16,6 +16,12 @@ info:
     Authorization: Bearer <your_jwt_token>
     ```
     
+    ## CSRF
+    Cookie-authenticated unsafe requests (all roles) must send the
+    `X-CSRF-Token` header matching the login-issued csrf_token cookie
+    (double-submit, HMAC-bound to the session subject). Bearer-token
+    clients are exempt. Pre-auth endpoints (login/signup/refresh) exempt.
+
     ## Rate Limiting
     - General API: 100 requests per 15 minutes per IP
     - Auth endpoints: 5 failed attempts per 15 minutes per IP
@@ -291,6 +297,7 @@ paths:
     get:
       tags: [Votes]
       summary: Get election results
+      description: Public counts only for COMPLETED elections; otherwise 403 with code RESULTS_NOT_PUBLISHED. Primary endpoint is /results/{electionId}; this is the legacy alias.
       parameters:
         - name: electionId
           in: path
@@ -788,6 +795,7 @@ components:
     get:
       tags: [Votes]
       summary: Get election results
+      description: Public counts only for COMPLETED elections; otherwise 403 with code RESULTS_NOT_PUBLISHED. Primary endpoint is /results/{electionId}; this is the legacy alias.
       parameters:
         - name: electionId
           in: path
