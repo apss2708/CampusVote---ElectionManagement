@@ -37,6 +37,21 @@ const tallyFromDatabase = async (electionId) => {
 };
 
 /**
+ * Publication policy: public result counts exist only for COMPLETED
+ * elections. Checked BEFORE any cache read or tally access, in every
+ * public results handler (preview/export stay role-gated instead).
+ */
+const isPublished = (election) => Boolean(election) && election.status === 'COMPLETED';
+const sendNotPublished = (res, election) => res.status(403).json({
+    success: false,
+    error: 'Results are not yet published',
+    code: 'RESULTS_NOT_PUBLISHED',
+    electionId: election.election_id,
+    electionName: election.name,
+    status: String(election.status || '').toLowerCase(),
+});
+
+/**
  * GET /api/v1/results/:electionId/preview
  * Preview results before certification (admin/observer only)
  */
@@ -92,8 +107,25 @@ router.get('/:electionId/preview', authenticate, authorize('admin', 'observer'),
 router.get('/:electionId', resultsLimiter, async (req, res) => {
     try {
         const { electionId } = req.params;
-        const cacheKey = `results:election:${electionId}`;
 
+        // Publication gate FIRST: state is checked before the cache, so a
+        // cached payload can never resurrect counts for an election that
+        // is active/cancelled (previously only PENDING was rejected, and
+        // the cache was consulted before even that).
+        const light = await Election.findByPk(electionId, {
+            attributes: ['election_id', 'name', 'status'],
+        });
+        if (!light) {
+            return res.status(404).json({
+                success: false,
+                error: 'Election not found',
+            });
+        }
+        if (!isPublished(light)) {
+            return sendNotPublished(res, light);
+        }
+
+        const cacheKey = `results:election:${electionId}`;
         try {
             const cached = await redisClient.get(cacheKey);
             if (cached) {
@@ -103,28 +135,12 @@ router.get('/:electionId', resultsLimiter, async (req, res) => {
             console.warn('Results cache read failed:', cacheErr.message);
         }
 
-        // Verify election exists
         const election = await Election.findByPk(electionId, {
             include: [{
                 model: Candidate,
                 as: 'candidates',
             }],
         });
-
-        if (!election) {
-            return res.status(404).json({
-                success: false,
-                error: 'Election not found',
-            });
-        }
-
-        // Only show results for completed elections
-        if (election.status === 'PENDING') {
-            return res.status(403).json({
-                success: false,
-                error: 'Results not available for upcoming elections',
-            });
-        }
 
         // Fetch results from the ledger when reachable, otherwise count the
         // ballots actually recorded in ballots. Leaving this as an
@@ -246,6 +262,10 @@ router.get('/:electionId/district/:districtId', resultsLimiter, async (req, res)
             });
         }
 
+        if (!isPublished(election)) {
+            return sendNotPublished(res, election);
+        }
+
         // Get candidates for this district
         const candidates = await Candidate.findAll({
             where: {
@@ -260,6 +280,11 @@ router.get('/:electionId/district/:districtId', resultsLimiter, async (req, res)
             results = await fabricService.getResultsByDistrict(electionId, districtId);
         } catch (blockchainError) {
             console.error('Blockchain district results error:', blockchainError.message);
+        }
+        if (!results.length) {
+            // Ledger disabled/unavailable: tally from ballots (was silently
+            // reporting zeros for every district candidate).
+            results = await tallyFromDatabase(electionId);
         }
 
         // Merge vote counts
@@ -302,6 +327,9 @@ router.get('/:electionId/runoff', resultsLimiter, async (req, res) => {
         const election = await Election.findByPk(electionId);
         if (!election) {
             return res.status(404).json({ success: false, error: 'Election not found' });
+        }
+        if (!isPublished(election)) {
+            return sendNotPublished(res, election);
         }
 
         const runoff = await runoffService.calculateRunoff(election);

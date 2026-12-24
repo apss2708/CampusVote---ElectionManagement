@@ -839,6 +839,41 @@ describe('Audit actor derivation', () => {
     });
 });
 
+describe('Results publication policy', () => {
+    it('public results are hidden until COMPLETED (all public endpoints), then visible, then hidden on CANCELLED', async () => {
+        const pub = await request(app).get(`/api/v1/results/${ELECTION_ID}`);
+        expect(pub.status).toBe(403);
+        expect(pub.body.code).toBe('RESULTS_NOT_PUBLISHED');
+
+        const legacy = await request(app).get(`/api/v1/votes/results/${ELECTION_ID}`);
+        expect(legacy.status).toBe(403);
+        expect(legacy.body.code).toBe('RESULTS_NOT_PUBLISHED');
+
+        const district = await request(app).get(`/api/v1/results/${ELECTION_ID}/district/${DISTRICT_ID}`);
+        expect(district.status).toBe(403);
+
+        const runoff = await request(app).get(`/api/v1/results/${ELECTION_ID}/runoff`);
+        expect(runoff.status).toBe(403);
+
+        await Election.update({ status: 'COMPLETED' }, { where: { election_id: ELECTION_ID } });
+        const published = await request(app).get(`/api/v1/results/${ELECTION_ID}`);
+        expect(published.status).toBe(200);
+        expect(published.body.success).toBe(true);
+        const total = (published.body.results || []).reduce((sum, r) => sum + (r.voteCount || 0), 0);
+        expect(total).toBeGreaterThan(0);
+
+        const legacyPublished = await request(app).get(`/api/v1/votes/results/${ELECTION_ID}`);
+        expect(legacyPublished.status).toBe(200);
+
+        await Election.update({ status: 'CANCELLED' }, { where: { election_id: ELECTION_ID } });
+        const afterCancel = await request(app).get(`/api/v1/results/${ELECTION_ID}`);
+        expect(afterCancel.status).toBe(403);
+        expect(afterCancel.body.code).toBe('RESULTS_NOT_PUBLISHED');
+
+        await Election.update({ status: 'ACTIVE' }, { where: { election_id: ELECTION_ID } });
+    }, 30000);
+});
+
 describe('Mock blockchain route (removed)', () => {
     it('POST /api/blockchain/query is no longer mounted', async () => {
         const response = await request(app)

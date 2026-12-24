@@ -205,6 +205,24 @@ router.get('/status/:voterId/:electionId', authenticate, async (req, res) => {
 router.get('/results/:electionId', resultsLimiter, async (req, res) => {
     try {
         const { electionId } = req.params;
+
+        // Same publication policy as /results/:id, enforced before cache.
+        const light = await Election.findByPk(electionId, {
+            attributes: ['election_id', 'name', 'status'],
+        });
+        if (!light) {
+            return res.status(404).json({ success: false, error: 'Election not found' });
+        }
+        if (light.status !== 'COMPLETED') {
+            return res.status(403).json({
+                success: false,
+                error: 'Results are not yet published',
+                code: 'RESULTS_NOT_PUBLISHED',
+                electionId: light.election_id,
+                electionName: light.name,
+                status: String(light.status || '').toLowerCase(),
+            });
+        }
         // Distinct from the /api/v1/results/:id key: the two endpoints return
         // different payload shapes, so sharing a key served one the other's body.
         const cacheKey = `results:votes:${electionId}`;

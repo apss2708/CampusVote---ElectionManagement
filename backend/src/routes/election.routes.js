@@ -5,7 +5,7 @@ const eligibilityService = require('../services/eligibilityService.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
 const { csrfProtection } = require('../middleware/csrf.middleware.js');
 const { validateElectionCreate, validateElectionStatus, handleValidationErrors } = require('../middleware/validation.middleware.js');
-const { sequelize } = require('../db/index.js');
+const { sequelize, redisClient } = require('../db/index.js');
 const logger = require('../utils/logger.js');
 const { getQualifiedTableName } = require('../contexts/context.config.js');
 
@@ -82,6 +82,17 @@ const isTruthy = (value, defaultValue = false) => {
 
 const applyElectionStatusUpdate = async (election, requested) => {
     await election.update({ status: requested });
+
+    // Invalidate cached results on every transition so publication state
+    // (and tallies) can never go stale across a status change.
+    try {
+        await redisClient.del(
+            `results:election:${election.election_id}`,
+            `results:votes:${election.election_id}`
+        );
+    } catch (cacheErr) {
+        logger.warn('Results cache invalidation failed', { electionId: election.election_id, error: cacheErr.message });
+    }
 
     if (requested === 'COMPLETED') {
         try {

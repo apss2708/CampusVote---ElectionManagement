@@ -27,7 +27,7 @@ export default function PublicResults() {
   const [elections, setElections] = useState([])
   const [electionId, setElectionId] = useState(null)
   const [data, setData] = useState(null)
-  const [state, setState] = useState('loading') // loading | ready | error | empty
+  const [state, setState] = useState('loading') // loading | ready | unpublished | error | empty
 
   useEffect(() => {
     let cancelled = false
@@ -40,7 +40,7 @@ export default function PublicResults() {
           setState('empty')
           return
         }
-        const preferred = list.find((e) => e.status === 'active') || list[0]
+        const preferred = list.find((e) => e.status === 'completed') || list.find((e) => e.status === 'active') || list[0]
         setElectionId(preferred.election_id)
       })
       .catch(() => !cancelled && setState('error'))
@@ -57,7 +57,11 @@ export default function PublicResults() {
         setData(res)
         setState('ready')
       })
-      .catch(() => !cancelled && setState('error'))
+      .catch((err) => {
+        if (cancelled) return
+        // Counts are published only for completed elections (server-enforced).
+        setState(err?.code === 'RESULTS_NOT_PUBLISHED' ? 'unpublished' : 'error')
+      })
     return () => { cancelled = true }
   }, [electionId])
 
@@ -97,8 +101,8 @@ export default function PublicResults() {
         <p className="section-kicker">Public results</p>
         <h1>{data?.election?.election_name || 'Election tabulation'}</h1>
         <p>
-          Official count published by the election office. Results update as ballots are
-          recorded — no sign-in required.
+          Vote counts are released publicly once an election is completed —
+          no sign-in required.
         </p>
       </div>
 
@@ -135,6 +139,18 @@ export default function PublicResults() {
             Results will appear here once an election is configured and polls open.
           </p>
           <button className="button button--ghost" onClick={() => navigate('/')}>Return to hub</button>
+        </div>
+      )}
+
+      {state === 'unpublished' && (
+        <div className="surface-card" style={{ padding: '48px 24px', textAlign: 'center' }}>
+          <BarChart3 size={32} aria-hidden="true" style={{ color: 'var(--cv-ink-soft)', opacity: 0.6 }} />
+          <h2 style={{ fontSize: '1.15rem', margin: '16px 0 8px' }}>Results not yet published</h2>
+          <p style={{ color: 'var(--cv-ink-soft)', marginBottom: '24px' }}>
+            Counts for this election will appear here once voting is completed and
+            results are published by the election office.
+          </p>
+          <button className="button button--ghost" onClick={() => setElectionId((id) => id)}>Refresh</button>
         </div>
       )}
 
