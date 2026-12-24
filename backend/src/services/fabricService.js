@@ -251,31 +251,6 @@ class FabricService {
     }
 
     /**
-     * Register a voter on the blockchain
-     */
-    async registerVoter(voterId, district, electionId) {
-        try {
-            const result = await this.withCircuit('register_voter', async () => {
-                if (!this.contract) {
-                    await this.connect();
-                }
-                return this.contract.submitTransaction(
-                    'RegisterVoter',
-                    voterId,
-                    district,
-                    electionId
-                );
-            });
-
-            return this.parseResult(result);
-        } catch (error) {
-            console.error('Fabric - Register Voter Error:', error.message);
-            this.markFailure();
-            throw new Error(`Failed to register voter: ${error.message}`);
-        }
-    }
-
-    /**
      * Anchor a cast ballot on the ledger — unlinkable by construction.
      *
      * The ledger receives ONLY {ballotId, electionId, receiptHash,
@@ -391,10 +366,6 @@ class FabricService {
         return this.anchorBallot(ballotId, electionId, receiptHash, castDate);
     }
 
-    async getVoteDetails(voteId) {
-        return this.getVoteById(voteId);
-    }
-
     async getVotesByElection(electionId) {
         try {
             const staleKey = `fabric:votes_by_election:${electionId}`;
@@ -409,26 +380,6 @@ class FabricService {
         }
     }
 
-    /**
-     * Get merkle proof for a vote / tx hash, if chaincode supports it.
-     */
-    async getMerkleProof(voteOrTxId) {
-        try {
-            const staleKey = `fabric:merkle:${voteOrTxId}`;
-            const payload = await this.withCircuit('get_merkle_proof', async () => {
-                if (!this.contract) await this.connect();
-                return this.contract.evaluateTransaction('GetMerkleProof', voteOrTxId);
-            }, { staleKey, normalize: true });
-            return payload;
-        } catch (error) {
-            console.warn('Fabric - GetMerkleProof not available:', error.message);
-            return null;
-        }
-    }
-
-    /**
-     * Create a new election on blockchain
-     */
     async createElection(electionId, name, startDate, endDate, createdBy) {
         try {
             await this.withCircuit('create_election', async () => {

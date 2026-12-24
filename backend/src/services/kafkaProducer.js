@@ -17,6 +17,12 @@ let isConnected = false;
 const topicSafe = (value) => String(value || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_');
 
 const initKafkaProducer = async () => {
+    // Opt-in like the ledger integration: without KAFKA_BROKER there is no
+    // broker to talk to, so don't connect (or retry-log) at all.
+    if (!process.env.KAFKA_BROKER) {
+        logger.info('Kafka disabled (KAFKA_BROKER unset); telemetry publishing is a no-op');
+        return;
+    }
     try {
         await producer.connect();
         isConnected = true;
@@ -28,6 +34,7 @@ const initKafkaProducer = async () => {
 };
 
 const publishTelemetry = async (topic, messageType, data) => {
+    if (!process.env.KAFKA_BROKER) return false;
     if (!isConnected) {
         logger.warn('Kafka producer not connected. Dropping message.', { topic, messageType });
         return false;

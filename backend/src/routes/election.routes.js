@@ -1,6 +1,5 @@
 const express = require('express');
 const { Election, Candidate, Participation, Ballot, PollApproval, Voter } = require('../models/index.js');
-const iotService = require('../services/iotService.js');
 const resultsService = require('../services/resultsService.js');
 const eligibilityService = require('../services/eligibilityService.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
@@ -83,14 +82,6 @@ const isTruthy = (value, defaultValue = false) => {
 
 const applyElectionStatusUpdate = async (election, requested) => {
     await election.update({ status: requested });
-
-    if (requested === 'ACTIVE') {
-        try {
-            await iotService.broadcastActivation(election.election_id);
-        } catch (error) {
-            logger.warn('Failed to broadcast election activation', { electionId: election.election_id, error: error.message });
-        }
-    }
 
     if (requested === 'COMPLETED') {
         try {

@@ -1,5 +1,4 @@
 const Voter = require('./voter.model.js');
-const VoterPasskey = require('./voterPasskey.model.js');
 const Election = require('./election.model.js');
 const Candidate = require('./candidate.model.js');
 const Participation = require('./participation.model.js');
@@ -26,14 +25,7 @@ const VoteAttempt = require('./voteAttempt.model.js');
 const CustodyEvent = require('./custodyEvent.model.js');
 
 // Define relationships
-Voter.hasMany(VoterPasskey, {
-    foreignKey: 'voter_id',
-    as: 'passkeys',
-});
-VoterPasskey.belongsTo(Voter, {
-    foreignKey: 'voter_id',
-    as: 'voter',
-});
+
 
 Election.hasMany(Candidate, {
     foreignKey: 'election_id',
@@ -399,7 +391,6 @@ CustodyEvent.belongsTo(AdminUser, {
 
 module.exports = {
     Voter,
-    VoterPasskey,
     Election,
     Candidate,
     Participation,

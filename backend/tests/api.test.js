@@ -558,6 +558,23 @@ describe('Refresh-token rotation', () => {
     });
 });
 
+describe('GET /api/v1/operations/dashboard', () => {
+    it('returns 200 for an admin (regression: dropped voting_records refs)', async () => {
+        const login = await request(app)
+            .post('/api/v1/auth/admin/login')
+            .send({ username: 'admin', password: 'admin123' });
+
+        const response = await request(app)
+            .get('/api/v1/operations/dashboard')
+            .set('Authorization', `Bearer ${login.body.token}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body.success).toBe(true);
+        expect(response.body.terminalHealth.total).toBe(0);
+        expect(Array.isArray(response.body.turnout.byDistrict)).toBe(true);
+    }, 30000);
+});
+
 describe('GET /ready', () => {
     it('reports real dependency checks (no secrets in body)', async () => {
         const response = await request(app).get('/ready');

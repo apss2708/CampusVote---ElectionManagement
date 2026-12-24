@@ -1,7 +1,6 @@
 const express = require('express');
 const { sequelize } = require('../db/index.js');
 const { authenticate, authorize } = require('../middleware/auth.middleware.js');
-const iotService = require('../services/iotService.js');
 const AuditLog = require('../models/auditLog.model.js');
 const { OutboxEvent, DeadLetterEvent } = require('../models/index.js');
 const mlHealthService = require('../services/mlHealth.service.js');
@@ -12,6 +11,7 @@ const {
     deadLetterPendingGauge,
 } = require('../services/observability.service.js');
 const { getQualifiedTableName } = require('../contexts/context.config.js');
+const logger = require('../utils/logger.js');
 
 const router = express.Router();
 const DIALECT = sequelize.getDialect();
@@ -69,7 +69,7 @@ router.get('/turnout', authenticate, authorize('admin', 'observer'), async (req,
 
 router.get('/dashboard', authenticate, authorize('admin', 'observer'), async (req, res) => {
     try {
-        const terminals = iotService.getTerminals();
+        const terminals = []; // IoT terminal fleet removed with the iot-terminal prototype; no registry remains.
         const now = Date.now();
         const onlineThresholdMs = Number(process.env.TERMINAL_ONLINE_WINDOW_MS || 60 * 1000);
 
@@ -93,51 +93,69 @@ router.get('/dashboard', authenticate, authorize('admin', 'observer'), async (re
             };
         });
 
+        // Analytics SQL is dialect-aware: production runs Postgres, the
+        // sqlite fallback (dev/tests) gets equivalent portable queries.
+        const isPg = DIALECT === 'postgres';
+        const intCast = (expr) => (isPg ? `${expr}::int` : expr);
+
         const [districtTurnout] = await sequelize.query(`
-            SELECT COALESCE(v.district_id::text, 'unknown') AS district_id,
-                   COUNT(*)::int AS votes
-            FROM ${VOTING_RECORDS_TABLE} vr
-            JOIN ${VOTERS_TABLE} v ON v.voter_id = vr.voter_id
+            SELECT COALESCE(v.district_id${isPg ? '::text' : ''}, 'unknown') AS district_id,
+                   ${intCast('COUNT(*)')} AS votes
+            FROM ${PARTICIPATIONS_TABLE} p
+            JOIN ${VOTERS_TABLE} v ON v.voter_id = p.voter_id
             GROUP BY v.district_id
             ORDER BY votes DESC
         `);
 
-        const [districtVelocity] = await sequelize.query(`
+        const lastHourExpr = isPg ? "NOW() - INTERVAL '1 hour'" : "datetime('now', '-1 hour')";
+        const [velocityRows] = await sequelize.query(`
             WITH district_registered AS (
-                SELECT COALESCE(district_id::text, 'unknown') AS district_id,
-                       COUNT(*)::int AS eligible_voters
+                SELECT COALESCE(district_id${isPg ? '::text' : ''}, 'unknown') AS district_id,
+                       ${intCast('COUNT(*)')} AS eligible_voters
                 FROM ${VOTERS_TABLE}
                 GROUP BY district_id
             )
-            SELECT COALESCE(v.district_id::text, 'unknown') AS district_id,
-                   COUNT(*)::float / GREATEST(EXTRACT(EPOCH FROM (NOW() - MIN(vr.vote_timestamp))) / 3600.0, 1.0) AS votes_per_hour,
-                   COUNT(*)::int AS total_votes,
-                   COALESCE(dr.eligible_voters, 1)::int AS eligible_voters
-            FROM ${VOTING_RECORDS_TABLE} vr
-            JOIN ${VOTERS_TABLE} v ON v.voter_id = vr.voter_id
-            LEFT JOIN district_registered dr ON dr.district_id = COALESCE(v.district_id::text, 'unknown')
-            WHERE vr.vote_timestamp >= NOW() - INTERVAL '1 hour'
+            SELECT COALESCE(v.district_id${isPg ? '::text' : ''}, 'unknown') AS district_id,
+                   ${intCast('COUNT(*)')} AS total_votes,
+                   MIN(p.participated_at) AS first_at,
+                   COALESCE(dr.eligible_voters, 1) AS eligible_voters
+            FROM ${PARTICIPATIONS_TABLE} p
+            JOIN ${VOTERS_TABLE} v ON v.voter_id = p.voter_id
+            LEFT JOIN district_registered dr ON dr.district_id = COALESCE(v.district_id${isPg ? '::text' : ''}, 'unknown')
+            WHERE p.participated_at >= ${lastHourExpr}
             GROUP BY v.district_id, dr.eligible_voters
-            ORDER BY votes_per_hour DESC
         `);
+        const districtVelocity = velocityRows.map((row) => {
+            const firstMs = row.first_at ? new Date(row.first_at).getTime() : NaN;
+            const hours = Number.isFinite(firstMs) ? Math.max((Date.now() - firstMs) / 3600000, 1) : 1;
+            return {
+                district_id: row.district_id,
+                votes_per_hour: Number(row.total_votes || 0) / hours,
+                total_votes: Number(row.total_votes || 0),
+                eligible_voters: Number(row.eligible_voters || 1),
+            };
+        }).sort((a, b) => b.votes_per_hour - a.votes_per_hour);
         districtVelocity.forEach((row) => {
             voteVelocityPerDistrict.labels(String(row.district_id || 'unknown')).set(Number(row.votes_per_hour || 0));
         });
 
-        const [terminalTurnout] = await sequelize.query(`
-            SELECT COALESCE(vr.terminal_id::text, 'unknown') AS terminal_id,
-                   COUNT(*)::int AS votes
-            FROM ${VOTING_RECORDS_TABLE} vr
-            GROUP BY vr.terminal_id
-            ORDER BY votes DESC
-        `);
+        // No per-terminal dimension remains: ballots carry no terminal and
+        // the IoT fleet/registry were removed. Honest empty breakdown.
+        const terminalTurnout = [];
 
-        const anomalyAlerts = await AuditLog.find({
-            $or: [
-                { event_type: /fraud/i },
-                { action: /fraud|anomaly|tamper|critical/i },
-            ],
-        }).sort({ timestamp: -1 }).limit(50).lean();
+        // Audit lookup degrades to an empty list when Mongo is unavailable
+        // instead of failing the whole dashboard (/ready reports Mongo separately).
+        let anomalyAlerts = [];
+        try {
+            anomalyAlerts = await AuditLog.find({
+                $or: [
+                    { event_type: /fraud/i },
+                    { action: /fraud|anomaly|tamper|critical/i },
+                ],
+            }).sort({ timestamp: -1 }).limit(50).lean();
+        } catch (auditErr) {
+            logger.warn('Dashboard anomalyAlerts unavailable', { error: auditErr.message });
+        }
 
         const [outboxPending, deadLetterPending] = await Promise.all([
             OutboxEvent.count({ where: { status: 'PENDING' } }),
