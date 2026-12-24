@@ -25,7 +25,7 @@ exports.voteLimiter = rateLimit({
     legacyHeaders: false,
 });
 
-// Auth rate limiter - 5 login attempts per 15 minutes
+// Auth rate limiter - 5 failed attempts per 15 minutes
 exports.authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 5,
@@ -35,6 +35,10 @@ exports.authLimiter = rateLimit({
     },
     // Only throttle repeated failures; successful logins should not consume quota.
     skipSuccessfulRequests: true,
+    // Per-endpoint buckets: failures on one auth route (e.g. a bootstrap
+    // probe) must not lock out unrelated flows (login/refresh) from the
+    // same IP — the default IP-only key shared one bucket across all of them.
+    keyGenerator: (req) => `${req.ip}:${req.path}`,
     standardHeaders: true,
     legacyHeaders: false,
 });

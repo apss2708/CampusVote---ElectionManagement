@@ -9,6 +9,7 @@ const { District, Election, Candidate, AdminUser, Voter, RevokedToken, OutboxEve
 const { hashAadhaar } = require('../src/utils/aadhaar.js');
 const { generateToken } = require('../src/middleware/auth.middleware.js');
 const fabricService = require('../src/services/fabricService.js');
+const AuditLogModel = require('../src/models/auditLog.model.js');
 const voteService = require('../src/services/voteService.js');
 
 const DISTRICT_ID = 'd4d5fa69-2142-4e26-b7aa-8e5177a3d7bb';
@@ -713,6 +714,128 @@ describe('Biometric verification endpoint (retired)', () => {
             .send({ sessionId: 'x', voterId: 'y', biometricTemplateHash: 'a'.repeat(64) });
 
         expect(response.status).toBe(404);
+    });
+});
+
+describe('Admin bootstrap gate (production)', () => {
+    const origNodeEnv = process.env.NODE_ENV;
+    const bootBody = (username) => ({
+        username,
+        email: `${username}@example.com`,
+        password: 'Bootstrap123',
+        role: 'SUPER_ADMIN',
+    });
+
+    beforeAll(async () => {
+        await AdminUser.destroy({ where: {} });
+        process.env.NODE_ENV = 'production';
+        delete process.env.ADMIN_BOOTSTRAP_TOKEN;
+    });
+
+    afterAll(async () => {
+        process.env.NODE_ENV = origNodeEnv;
+        delete process.env.ADMIN_BOOTSTRAP_TOKEN;
+        const passwordHash = await bcrypt.hash('admin123', 12);
+        await AdminUser.create({
+            username: 'admin',
+            email: 'admin@example.com',
+            password_hash: passwordHash,
+            role: 'SUPER_ADMIN',
+            district_id: DISTRICT_ID,
+            is_active: true,
+        });
+    });
+
+    it('is closed in production without a bootstrap token', async () => {
+        const response = await request(app)
+            .post('/api/v1/auth/admin/register')
+            .set('x-forwarded-proto', 'https')
+            .send(bootBody('bootone'));
+        expect(response.status).toBe(403);
+    });
+
+    it('rejects a wrong bootstrap token', async () => {
+        process.env.ADMIN_BOOTSTRAP_TOKEN = 'test-bootstrap-secret';
+        const response = await request(app)
+            .post('/api/v1/auth/admin/register')
+            .set('x-forwarded-proto', 'https')
+            .set('x-bootstrap-token', 'wrong-token')
+            .send(bootBody('boottwo'));
+        expect(response.status).toBe(403);
+    });
+
+    it('allows exactly one concurrent bootstrap with the correct token', async () => {
+        process.env.ADMIN_BOOTSTRAP_TOKEN = 'test-bootstrap-secret';
+        const [a, b] = await Promise.all([
+            request(app).post('/api/v1/auth/admin/register').set('x-forwarded-proto', 'https').set('x-bootstrap-token', 'test-bootstrap-secret').send(bootBody('raceone')),
+            request(app).post('/api/v1/auth/admin/register').set('x-forwarded-proto', 'https').set('x-bootstrap-token', 'test-bootstrap-secret').send(bootBody('racetwo')),
+        ]);
+        const statuses = [a.status, b.status].sort();
+        expect(statuses).toEqual([201, 401]);
+    });
+});
+
+describe('Password change revokes all sessions', () => {
+    it('kills refresh + access tokens; new password logs in', async () => {
+        const passwordHash = await bcrypt.hash('OldPass1234', 12);
+        const voter = await Voter.create({
+            email: 'pwrevoke@example.com',
+            password: passwordHash,
+            full_name: 'Pw Revoke Voter',
+            aadhar_hash: hashAadhaar('565656565656'),
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+        });
+        const agent = request.agent(app);
+        const login = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'pwrevoke@example.com', password: 'OldPass1234' });
+        expect(login.status).toBe(200);
+
+        const changed = await agent
+            .post('/api/v1/auth/change-password')
+            .send({ currentPassword: 'OldPass1234', newPassword: 'NewPass1234' });
+        expect(changed.status).toBe(200);
+        expect(changed.body.sessionsRevoked).toBe(true);
+
+        const refresh = await agent.post('/api/v1/auth/refresh');
+        expect(refresh.status).toBe(401);
+
+        const relogin = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'pwrevoke@example.com', password: 'NewPass1234' });
+        expect(relogin.status).toBe(200);
+    });
+});
+
+describe('Audit actor derivation', () => {
+    it('ignores caller-supplied userId/ip and records the token admin', async () => {
+        const login = await request(app)
+            .post('/api/v1/auth/admin/login')
+            .send({ username: 'admin', password: 'admin123' });
+        expect(login.status).toBe(200);
+
+        const spy = jest.spyOn(AuditLogModel, 'create').mockResolvedValue({ event_id: 'evt-test-1' });
+        try {
+            const response = await request(app)
+                .post('/api/v1/audit')
+                .set('Authorization', `Bearer ${login.body.token}`)
+                .send({
+                    eventType: 'TEST_EVENT',
+                    action: 'TEST_ACTION',
+                    userId: 'spoofed-victim-id',
+                    ipAddress: '203.0.113.99',
+                    details: { note: 'hello' },
+                });
+            expect(response.status).toBe(201);
+            const recorded = spy.mock.calls[0][0];
+            expect(recorded.user_id).toBe(login.body.user.adminId);
+            expect(recorded.user_id).not.toBe('spoofed-victim-id');
+            expect(recorded.ip_address).not.toBe('203.0.113.99');
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

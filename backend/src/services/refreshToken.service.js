@@ -121,6 +121,13 @@ async function rotateRefreshToken(presented) {
     throw new RefreshTokenError('Refresh token rotation contention', 'REFRESH_INVALID');
 }
 
+async function revokeAllForSubject(subjectType, subjectId) {
+    await RefreshToken.update(
+        { revoked_at: new Date() },
+        { where: { subject_type: subjectType, subject_id: subjectId, revoked_at: null } }
+    );
+}
+
 async function revokeFamilyByToken(presented) {
     if (!presented) return;
     const row = await RefreshToken.findByPk(hashToken(presented)).catch(() => null);
@@ -131,4 +138,4 @@ async function revokeFamilyByToken(presented) {
     );
 }
 
-module.exports = { issueRefreshToken, rotateRefreshToken, revokeFamilyByToken, RefreshTokenError, REFRESH_TTL_MS };
+module.exports = { issueRefreshToken, rotateRefreshToken, revokeFamilyByToken, revokeAllForSubject, RefreshTokenError, REFRESH_TTL_MS };

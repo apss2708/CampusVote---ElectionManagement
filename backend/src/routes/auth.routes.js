@@ -11,7 +11,9 @@ const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../mod
 const logger = require('../utils/logger.js');
 const { hashAadhaar, normalizeAadhaar } = require('../utils/aadhaar.js');
 const { setAuthCookie, setCsrfCookie, setRefreshCookie, clearAuthCookies, getRefreshToken } = require('../utils/sessionCookie.js');
-const { issueRefreshToken, rotateRefreshToken, revokeFamilyByToken } = require('../services/refreshToken.service.js');
+const { issueRefreshToken, rotateRefreshToken, revokeFamilyByToken, revokeAllForSubject } = require('../services/refreshToken.service.js');
+const { sequelize } = require('../db/index.js');
+const { isProduction } = require('../utils/envGuard.js');
 
 const router = express.Router();
 
@@ -267,7 +269,11 @@ router.post('/login-aadhaar', authLimiter, async (req, res) => {
 
 /**
  * POST /api/v1/auth/admin/register
- * Register a new admin user (SUPER_ADMIN only, or first admin bootstrap when table is empty)
+ * Register a new admin user (SUPER_ADMIN only). First-admin bootstrap
+ * (empty table) is closed in production unless the caller presents
+ * X-Bootstrap-Token matching ADMIN_BOOTSTRAP_TOKEN, and the
+ * count-then-create sequence runs under an advisory/IMMEDIATE lock so
+ * concurrent bootstrap attempts cannot both succeed.
  */
 router.post('/admin/register', authLimiter, validateAdminRegister, handleValidationErrors, async (req, res) => {
     try {
@@ -287,52 +293,92 @@ router.post('/admin/register', authLimiter, validateAdminRegister, handleValidat
             });
         }
 
-        const totalAdmins = await AdminUser.count();
-        if (totalAdmins > 0) {
-            const authHeader = req.headers.authorization;
-            if (!authHeader || !authHeader.startsWith('Bearer ')) {
-                return res.status(401).json({ error: 'Authentication required' });
-            }
-
-            const decoded = verifyToken(authHeader.substring(7));
-            if (decoded.role !== 'admin' || decoded.adminRole !== 'SUPER_ADMIN') {
-                return res.status(403).json({ error: 'Only SUPER_ADMIN can create admin accounts' });
-            }
-        }
-
-        const existing = await AdminUser.findOne({
-            where: {
-                [Op.or]: [{ username }, { email }],
-            },
-        });
-        if (existing) {
-            return res.status(409).json({ error: 'Admin username/email already exists' });
-        }
-
         const passwordHash = await bcrypt.hash(password, 12);
-        const admin = await AdminUser.create({
-            username,
-            email,
-            password_hash: passwordHash,
-            role,
-            district_id: districtId || null,
-            is_active: true,
-        });
+        // Bounded busy-retry: on sqlite a concurrent BEGIN IMMEDIATE can
+        // surface SQLITE_BUSY; on Postgres the advisory lock below waits.
+        let outcome;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          try {
+            outcome = await sequelize.transaction(
+            { transactionType: 'IMMEDIATE' },
+            async (tx) => {
+                if (sequelize.getDialect() === 'postgres') {
+                    await sequelize.query(
+                        "SELECT pg_advisory_xact_lock(hashtext('campusvote-admin-bootstrap'))",
+                        { transaction: tx }
+                    );
+                }
 
-        res.status(201).json({
-            success: true,
-            message: 'Admin created successfully',
-            admin: {
-                adminId: admin.admin_id,
-                username: admin.username,
-                email: admin.email,
-                role: admin.role,
-                districtId: admin.district_id,
-            },
-        });
+                const totalAdmins = await AdminUser.count({ transaction: tx });
+                if (totalAdmins === 0) {
+                    if (isProduction()) {
+                        const expected = process.env.ADMIN_BOOTSTRAP_TOKEN;
+                        const provided = req.headers['x-bootstrap-token'];
+                        if (!expected || !provided || provided !== expected) {
+                            return { status: 403, body: { error: 'Bootstrap registration is closed' } };
+                        }
+                    }
+                } else {
+                    const authHeader = req.headers.authorization;
+                    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+                        return { status: 401, body: { error: 'Authentication required' } };
+                    }
+                    let decoded;
+                    try {
+                        decoded = verifyToken(authHeader.substring(7));
+                    } catch {
+                        return { status: 401, body: { error: 'Invalid token' } };
+                    }
+                    if (decoded.role !== 'admin' || decoded.adminRole !== 'SUPER_ADMIN') {
+                        return { status: 403, body: { error: 'Only SUPER_ADMIN can create admin accounts' } };
+                    }
+                }
+
+                const existing = await AdminUser.findOne({
+                    where: { [Op.or]: [{ username }, { email }] },
+                    transaction: tx,
+                });
+                if (existing) {
+                    return { status: 409, body: { error: 'Admin username/email already exists' } };
+                }
+
+                const admin = await AdminUser.create({
+                    username,
+                    email,
+                    password_hash: passwordHash,
+                    role,
+                    district_id: districtId || null,
+                    is_active: true,
+                }, { transaction: tx });
+
+                return {
+                    status: 201,
+                    body: {
+                        success: true,
+                        message: 'Admin created successfully',
+                        admin: {
+                            adminId: admin.admin_id,
+                            username: admin.username,
+                            email: admin.email,
+                            role: admin.role,
+                            districtId: admin.district_id,
+                        },
+                    },
+                };
+            }
+            );
+            break;
+          } catch (error) {
+            const busy = /locked|busy/i.test(error.message || '');
+            if (!busy || attempt === 3) throw error;
+            await new Promise((r) => setTimeout(r, 75 * (attempt + 1)));
+          }
+        }
+
+        return res.status(outcome.status).json(outcome.body);
     } catch (error) {
         logger.error('ADMIN_REGISTER_ERROR', { error: error.message });
-        res.status(500).json({ error: 'Failed to register admin', message: error.message });
+        return res.status(500).json({ error: 'Registration failed', message: error.message });
     }
 });
 
@@ -489,12 +535,24 @@ router.post('/refresh', authLimiter, async (req, res) => {
  */
 router.post('/logout', authenticate, async (req, res) => {
     try {
-        await revokeToken(req.token);
+        let revocationError = null;
+        try {
+            await revokeToken(req.token);
+        } catch (e) { revocationError = e; }
         const presentedRefresh = getRefreshToken(req) || req.body?.refreshToken;
         if (presentedRefresh) {
-            await revokeFamilyByToken(presentedRefresh).catch(() => {});
+            try {
+                await revokeFamilyByToken(presentedRefresh);
+            } catch (e) { revocationError = revocationError || e; }
         }
         clearAuthCookies(res);
+        if (revocationError) {
+            return res.status(500).json({
+                success: false,
+                error: 'Logout incomplete: server-side session revocation failed',
+                code: 'LOGOUT_REVOCATION_FAILED',
+            });
+        }
         res.json({
             success: true,
             message: 'Logged out successfully',
@@ -506,6 +564,30 @@ router.post('/logout', authenticate, async (req, res) => {
         });
     }
 });
+
+// After a credential change every existing session for the principal is
+// revoked (refresh families + current access token) and cookies cleared.
+// The client must sign in again with the new password. Revocation failure
+// is surfaced as 500 rather than silently reporting success.
+async function revokeSessionsAfterPasswordChange(req, res, subjectType, subjectId) {
+    try {
+        await revokeAllForSubject(subjectType, subjectId);
+        if (req.token) await revokeToken(req.token);
+    } catch (error) {
+        clearAuthCookies(res);
+        return res.status(500).json({
+            success: false,
+            error: 'Password updated, but session revocation failed. Please sign in again.',
+            code: 'SESSION_REVOCATION_FAILED',
+        });
+    }
+    clearAuthCookies(res);
+    return res.json({
+        success: true,
+        message: 'Password updated successfully. Please sign in again.',
+        sessionsRevoked: true,
+    });
+}
 
 /**
  * POST /api/v1/auth/change-password
@@ -556,7 +638,7 @@ router.post('/change-password', authenticate, async (req, res) => {
             voter.password = hashed;
             await voter.save();
             logger.info('VOTER_PASSWORD_CHANGED', { voterId: voter.voter_id });
-            return res.json({ success: true, message: 'Password updated successfully.' });
+            return revokeSessionsAfterPasswordChange(req, res, 'voter', voter.voter_id);
         }
 
         if (req.user.adminId) {
@@ -573,7 +655,7 @@ router.post('/change-password', authenticate, async (req, res) => {
             }
             await admin.update({ password_hash: hashed });
             logger.info('ADMIN_PASSWORD_CHANGED', { adminId: admin.admin_id, by: admin.username });
-            return res.json({ success: true, message: 'Password updated successfully.' });
+            return revokeSessionsAfterPasswordChange(req, res, 'admin', admin.admin_id);
         }
 
         return res.status(403).json({ error: 'Not permitted' });

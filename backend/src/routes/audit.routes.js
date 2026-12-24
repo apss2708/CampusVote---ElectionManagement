@@ -171,14 +171,22 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
         const {
             eventType,
             action,
-            userId,
-            ipAddress,
-            userAgent,
             success,
             metadata,
             details,
             errorMessage,
         } = req.body;
+
+        // Actor identity is server-derived from the verified token — never
+        // caller-supplied (a caller must not be able to attribute audit
+        // entries to someone else or fabricate privileged actions).
+        const rawDetails = details !== undefined ? details : metadata;
+        if (rawDetails !== undefined && JSON.stringify(rawDetails).length > 10000) {
+            return res.status(400).json({ success: false, message: 'Audit details too large (max 10000 bytes when serialized)' });
+        }
+        if (eventType !== undefined && typeof eventType !== 'string') {
+            return res.status(400).json({ success: false, message: 'eventType must be a string' });
+        }
 
         // `action` is required by the schema; `status` replaces the legacy
         // boolean `success`. Both legacy and current key names are accepted
@@ -186,11 +194,12 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
         const auditLog = await AuditLog.create({
             event_type: eventType,
             action: action || 'AUDIT_LOG_RECORDED',
-            user_id: userId,
-            ip_address: ipAddress || req.ip,
-            user_agent: userAgent || req.get('user-agent'),
+            user_id: req.user.adminId || req.user.voterId || null,
+            admin_id: req.user.adminId || undefined,
+            ip_address: req.ip,
+            user_agent: req.get('user-agent'),
             status: success === false ? 'failure' : 'success',
-            details: details !== undefined ? details : metadata,
+            details: rawDetails,
             error_message: errorMessage,
         });
 
