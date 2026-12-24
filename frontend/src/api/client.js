@@ -8,9 +8,10 @@ const BASE_URL =
     ? import.meta.env.VITE_API_BASE_URL
     : (import.meta.env.VITE_API_URL || 'http://localhost:3000'));
 
-function getToken() {
-  return localStorage.getItem('auth_token');
-}
+// Purge any access token persisted by pre-cookie builds: the session
+// lives only in the HttpOnly cookie now, and a token readable from
+// localStorage is one any XSS flaw can exfiltrate.
+try { localStorage.removeItem('auth_token'); } catch { /* storage unavailable */ }
 function getCsrfToken() {
   // Preferred: the readable csrf_token cookie set by admin login.
   // Fallback: legacy localStorage copy (pre-cookie sessions).
@@ -23,11 +24,6 @@ function getCsrfToken() {
 
 function expireCsrfCookie() {
   try { document.cookie = 'csrf_token=; Max-Age=0; Path=/'; } catch { /* ignore */ }
-}
-
-export function setToken(token) {
-  if (token) localStorage.setItem('auth_token', token);
-  else localStorage.removeItem('auth_token');
 }
 
 export function clearToken() {
@@ -90,11 +86,11 @@ function tryRefresh() {
 
 async function request(path, options = {}) {
   const { _retried, ...fetchOptions } = options;
-  const token = getToken();
   const csrfToken = getCsrfToken();
   const headers = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    // No Authorization header: the HttpOnly cookie is the credential.
+    // (Bearer remains accepted server-side for non-browser clients.)
     ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
     ...(options.headers || {}),
   };
@@ -135,7 +131,7 @@ async function request(path, options = {}) {
     // of clicking buttons that can never succeed. Only when a signed-in
     // profile exists locally, so anonymous public-page calls don't bounce.
     const hasProfile = localStorage.getItem('voter_info') || localStorage.getItem('admin_info');
-    if (res.status === 401 && DEAD_SESSION_CODES.has(data.code) && (token || hasProfile)) {
+    if (res.status === 401 && DEAD_SESSION_CODES.has(data.code) && hasProfile) {
       endDeadSession();
     }
 

@@ -11,12 +11,11 @@ export function getTurnoutMetrics() {
 export function exportAuditLogs(params = {}) {
   const qs = toQuery(params);
   const base = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://localhost:3000';
-  const token = localStorage.getItem('auth_token');
   const url = `${base}/api/v1/operations/audit/export${qs}`;
   return fetch(url, {
     method: 'GET',
     credentials: 'include',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: {},
   }).then(async (res) => {
     if (!res.ok) throw new Error(`Export failed (${res.status})`);
     return res.text();

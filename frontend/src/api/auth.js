@@ -54,9 +54,6 @@ export async function adminLogin(credentials) {
     // token remains in the response for non-browser API clients.
     localStorage.setItem('admin_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'admin');
-    if (data.csrfToken) {
-      localStorage.setItem('csrf_token', data.csrfToken);
-    }
   }
   return data;
 }
