@@ -126,6 +126,11 @@ app.get('/ready', async (req, res) => {
     });
 });
 
+// Central CSRF guard for cookie-authenticated unsafe requests (all roles;
+// bearer clients exempt by policy — see middleware/csrf.middleware.js).
+const { csrfCookieGuard } = require('./middleware/csrf.middleware.js');
+app.use('/api/v1', csrfCookieGuard);
+
 // Mount API routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/votes', voteRoutes);

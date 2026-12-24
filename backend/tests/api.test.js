@@ -508,6 +508,93 @@ describe('HttpOnly cookie session', () => {
     });
 });
 
+describe('CSRF guard (cookie sessions, all roles)', () => {
+    let agent;
+    let csrfToken;
+    let csrfVoterId;
+    let bearerVoterId;
+
+    beforeAll(async () => {
+        process.env.ENFORCE_CSRF = 'true';
+        const passwordHash = await bcrypt.hash('CsrfPass123', 12);
+        const v1 = await Voter.create({
+            email: 'csrf@example.com',
+            password: passwordHash,
+            full_name: 'Csrf Voter',
+            aadhar_hash: hashAadhaar('343434343434'),
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+        });
+        csrfVoterId = v1.voter_id;
+        const v2 = await Voter.create({
+            email: 'csrf2@example.com',
+            password: passwordHash,
+            full_name: 'Csrf Bearer Voter',
+            aadhar_hash: hashAadhaar('454545454545'),
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+        });
+        bearerVoterId = v2.voter_id;
+        agent = request.agent(app);
+        const login = await agent
+            .post('/api/v1/auth/login-email')
+            .send({ email: 'csrf@example.com', password: 'CsrfPass123' });
+        expect(login.status).toBe(200);
+        csrfToken = login.body.csrfToken;
+        expect(csrfToken).toBeTruthy();
+    });
+
+    afterAll(() => {
+        delete process.env.ENFORCE_CSRF;
+    });
+
+    const castBody = () => ({
+        electionId: ELECTION_ID,
+        candidateId: CANDIDATE_ID,
+        district: DISTRICT_ID,
+        terminalId: TERMINAL_ID,
+    });
+
+    it('rejects cookie-authenticated cast without CSRF header', async () => {
+        const response = await agent.post('/api/v1/votes/cast').send(castBody());
+        expect(response.status).toBe(403);
+        expect(response.body.code).toBe('CSRF_VALIDATION_FAILED');
+    });
+
+    it('rejects cookie-authenticated cast with a forged CSRF header', async () => {
+        const response = await agent
+            .post('/api/v1/votes/cast')
+            .set('x-csrf-token', 'deadbeef'.repeat(8))
+            .send(castBody());
+        expect(response.status).toBe(403);
+        expect(response.body.code).toBe('CSRF_VALIDATION_FAILED');
+    });
+
+    it('allows safe methods without CSRF header', async () => {
+        const response = await agent.get(`/api/v1/votes/status/${csrfVoterId}/${ELECTION_ID}`);
+        expect(response.status).toBe(200);
+    });
+
+    it('allows cookie cast with the issued CSRF token', async () => {
+        const response = await agent
+            .post('/api/v1/votes/cast')
+            .set('x-csrf-token', csrfToken)
+            .send(castBody());
+        expect(response.status).toBe(201);
+    }, 30000);
+
+    it('bearer-token clients are exempt by policy (no CSRF header needed)', async () => {
+        const token = generateToken({ voterId: bearerVoterId, districtId: DISTRICT_ID, role: 'voter' });
+        const response = await request(app)
+            .post('/api/v1/votes/cast')
+            .set('Authorization', `Bearer ${token}`)
+            .send(castBody());
+        expect(response.status).toBe(201);
+    }, 30000);
+});
+
 describe('Refresh-token rotation', () => {
     const refreshCookieOf = (res) => {
         const all = (res.headers['set-cookie'] || []).join('; ');

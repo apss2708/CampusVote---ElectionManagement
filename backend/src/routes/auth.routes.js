@@ -177,10 +177,13 @@ router.post('/login-email', authLimiter, async (req, res) => {
         setAuthCookie(res, token);
         const voterRefresh = await issueRefreshToken({ subjectType: 'voter', subjectId: voter.voter_id });
         setRefreshCookie(res, voterRefresh.token);
+        const voterCsrfToken = makeCsrfToken({ voterId: voter.voter_id, role: 'voter' });
+        setCsrfCookie(res, voterCsrfToken);
         res.json({
             success: true,
             message: 'Login successful',
             token,
+            csrfToken: voterCsrfToken,
             user: {
                 voterId: voter.voter_id,
                 fullName: voter.full_name,
@@ -240,10 +243,13 @@ router.post('/login-aadhaar', authLimiter, async (req, res) => {
         setAuthCookie(res, token);
         const voterRefresh = await issueRefreshToken({ subjectType: 'voter', subjectId: voter.voter_id });
         setRefreshCookie(res, voterRefresh.token);
+        const voterCsrfToken = makeCsrfToken({ voterId: voter.voter_id, role: 'voter' });
+        setCsrfCookie(res, voterCsrfToken);
         res.json({
             success: true,
             message: 'Login successful',
             token,
+            csrfToken: voterCsrfToken,
             user: {
                 voterId: voter.voter_id,
                 fullName: voter.full_name,
@@ -413,6 +419,16 @@ router.get('/verify', async (req, res) => {
 });
 
 /**
+ * GET /api/v1/auth/csrf-token
+ * Fresh CSRF token for the authenticated cookie session (SPA reloads
+ * cannot read the API-domain cookie, so the token travels in JSON to
+ * JS memory only — never localStorage).
+ */
+router.get('/csrf-token', authenticate, (req, res) => {
+    res.json({ success: true, csrfToken: makeCsrfToken(req.user) });
+});
+
+/**
  * POST /api/v1/auth/refresh
  * Exchange the refresh cookie for a fresh access token (rotation:
  * the presented refresh token is single-use; reuse revokes the family).
@@ -423,6 +439,7 @@ router.post('/refresh', authLimiter, async (req, res) => {
         const rotated = await rotateRefreshToken(presented);
 
         let token;
+        let csrfUser;
         if (rotated.subjectType === 'voter') {
             const voter = await Voter.findByPk(rotated.subjectId);
             if (!voter || voter.status !== 'active') {
@@ -434,17 +451,28 @@ router.post('/refresh', authLimiter, async (req, res) => {
                 adminId: voter.admin_id || null,
                 role: 'voter',
             });
+            csrfUser = { voterId: voter.voter_id, role: 'voter' };
         } else {
             const admin = await AdminUser.findByPk(rotated.subjectId);
             if (!admin || !admin.is_active) {
                 return res.status(401).json({ error: 'Session subject no longer active', code: 'REFRESH_INVALID' });
             }
             token = buildAdminToken(admin);
+            // Must match makeCsrfToken(req.user) derivation for admin JWTs
+            // (subject adminId, role claim, adminRole) or the guard rejects.
+            csrfUser = {
+                adminId: admin.admin_id,
+                username: admin.username,
+                role: getRoleClaimForAdminRole(admin.role),
+                adminRole: admin.role,
+            };
         }
 
         setAuthCookie(res, token);
         setRefreshCookie(res, rotated.token);
-        return res.json({ success: true, token });
+        const csrfToken = makeCsrfToken(csrfUser);
+        setCsrfCookie(res, csrfToken);
+        return res.json({ success: true, token, csrfToken });
     } catch (error) {
         const status = error.code ? 401 : 500;
         return res.status(status).json({

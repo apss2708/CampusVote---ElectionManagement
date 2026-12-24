@@ -12,14 +12,34 @@ const BASE_URL =
 // lives only in the HttpOnly cookie now, and a token readable from
 // localStorage is one any XSS flaw can exfiltrate.
 try { localStorage.removeItem('auth_token'); } catch { /* storage unavailable */ }
+// CSRF token lives in JS memory only (plus the readable cookie on
+// same-site dev origins). Cross-site production cannot read the API
+// domain's cookie from the SPA origin, so login/refresh responses
+// deliver it here — never persisted to storage.
+let csrfTokenMemory = null;
+export function setCsrfToken(value) {
+  csrfTokenMemory = value || null;
+}
 function getCsrfToken() {
-  // Preferred: the readable csrf_token cookie set by admin login.
-  // Fallback: legacy localStorage copy (pre-cookie sessions).
+  if (csrfTokenMemory) return csrfTokenMemory;
   try {
     const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
     if (match) return decodeURIComponent(match[1]);
   } catch { /* cookies unavailable */ }
-  return localStorage.getItem('csrf_token');
+  return null;
+}
+async function ensureCsrfToken() {
+  const existing = getCsrfToken();
+  if (existing) return existing;
+  try {
+    const res = await fetch(`${BASE_URL}/api/v1/auth/csrf-token`, { credentials: 'include' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.csrfToken) csrfTokenMemory = data.csrfToken;
+    return csrfTokenMemory;
+  } catch {
+    return null;
+  }
 }
 
 function expireCsrfCookie() {
@@ -27,6 +47,7 @@ function expireCsrfCookie() {
 }
 
 export function clearToken() {
+  csrfTokenMemory = null;
   localStorage.removeItem('auth_token');
   localStorage.removeItem('voter_info');
   localStorage.removeItem('admin_info');
@@ -77,6 +98,12 @@ function tryRefresh() {
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
         });
+        if (res.ok) {
+          try {
+            const data = await res.json();
+            if (data.csrfToken) csrfTokenMemory = data.csrfToken;
+          } catch { /* cookie-only refresh still valid */ }
+        }
         return res.ok;
       };
       try {
@@ -100,7 +127,11 @@ function tryRefresh() {
 
 async function request(path, options = {}) {
   const { _retried, ...fetchOptions } = options;
-  const csrfToken = getCsrfToken();
+  const method = (options.method || 'GET').toUpperCase();
+  let csrfToken = getCsrfToken();
+  if (!csrfToken && !['GET', 'HEAD', 'OPTIONS'].includes(method) && !path.startsWith('/api/v1/auth/')) {
+    csrfToken = await ensureCsrfToken();
+  }
   const headers = {
     'Content-Type': 'application/json',
     // No Authorization header: the HttpOnly cookie is the credential.

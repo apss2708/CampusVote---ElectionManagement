@@ -1,4 +1,4 @@
-import { api, clearToken } from './client.js';
+import { api, clearToken, setCsrfToken } from './client.js';
 
 /**
  * Register a new voter via institutional signup.
@@ -17,6 +17,7 @@ export async function emailLogin(credentials) {
     // token remains in the response for non-browser API clients.
     localStorage.setItem('voter_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'voter');
+    if (data.csrfToken) setCsrfToken(data.csrfToken);
   }
   return data;
 }
@@ -31,6 +32,7 @@ export async function aadhaarLogin(credentials) {
     // token remains in the response for non-browser API clients.
     localStorage.setItem('voter_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'voter');
+    if (data.csrfToken) setCsrfToken(data.csrfToken);
   }
   return data;
 }
@@ -54,6 +56,7 @@ export async function adminLogin(credentials) {
     // token remains in the response for non-browser API clients.
     localStorage.setItem('admin_info', JSON.stringify(data.user));
     localStorage.setItem('auth_type', 'admin');
+    if (data.csrfToken) setCsrfToken(data.csrfToken);
   }
   return data;
 }
