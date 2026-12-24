@@ -105,7 +105,10 @@ deploys, and verifies the live site end to end.
 3. Render reads the repo's `render.yaml` Blueprint and pre-fills:
    - Name: `campusvote-backend`
    - Runtime: Node · Root Directory: `backend`
-   - Build: `npm install` · Start: `npm start`
+   - Build: `npm install` · Start: `npm run start:migrate`
+     (schema sync → versioned migrations → Aadhaar backfill → server;
+     every step idempotent, runs on each deploy — see
+     [migration runbook](docs/security/migration-runbook.md))
    - Health Check Path: `/health`
    - Plan: **Free**
    Confirm these match and click **Apply / Create Web Service**.

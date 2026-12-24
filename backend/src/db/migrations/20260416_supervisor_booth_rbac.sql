@@ -5,7 +5,13 @@
 
 BEGIN;
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+-- Tolerate managed-Postgres privilege restrictions (Neon etc.):
+DO $
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'uuid-ossp extension unavailable, continuing';
+END $;
 
 -- -----------------------------------------------------------------
 -- 1) Expand admin role check to include SUPERVISOR and AUDITOR roles

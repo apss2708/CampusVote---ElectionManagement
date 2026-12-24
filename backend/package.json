@@ -15,7 +15,10 @@
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "security-audit": "node src/utils/securityAudit.js",
-    "build": "find src -name '*.js' -print0 | xargs -0 -n1 node --check"
+    "build": "find src -name '*.js' -print0 | xargs -0 -n1 node --check",
+    "db:sync": "node src/db/syncOnly.js",
+    "db:aadhaar": "node src/db/migrate-aadhaar-hash.js",
+    "start:migrate": "npm run db:sync && npm run db:migrate && npm run db:aadhaar && npm start"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

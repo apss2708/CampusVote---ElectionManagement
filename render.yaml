@@ -8,7 +8,10 @@ services:
     plan: free
     rootDir: backend
     buildCommand: npm install
-    startCommand: npm start
+    # Explicit migration step on every boot (idempotent): schema sync ->
+    # versioned SQL migrations -> Aadhaar HMAC backfill -> server start.
+    # See docs/security/migration-runbook.md. Do not simplify to `npm start`.
+    startCommand: npm run start:migrate
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
