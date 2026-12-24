@@ -6,7 +6,7 @@ import { createElection, getCandidates, getElections, updateElectionStatus, prop
 import { getMlHealth } from '../api/ml.js'
 import { exportAuditLogs, getTurnoutMetrics, runWhatIfSimulation } from '../api/operations.js'
 import { getBoothSessionQueue, pauseBoothSession, resumeBoothSession, startBoothSession, stopBoothSession } from '../api/supervisor.js'
-import { createManualOverride, resolveManualOverride, verifyBiometric } from '../api/verification.js'
+import { createManualOverride, resolveManualOverride } from '../api/verification.js'
 import { issueBallotToken } from '../api/ballots.js'
 import { createCustodyEvent, getCustodyEvents } from '../api/custody.js'
 import { bulkValidateEligibility, createEligibilityPolicy, getEligibilityPolicy, updateEligibilityPolicy } from '../api/eligibility.js'
@@ -104,9 +104,8 @@ export default function AdminPage() {
     terminalId: '',
     sessionId: '',
     voterId: '',
-    biometricTemplateHash: '',
     reasonCode: 'SECURITY_CHECK',
-    manualReasonCode: 'BIOMETRIC_SENSOR_FAILURE',
+    manualReasonCode: 'MANUAL_REVIEW',
     manualNotes: '',
     overrideRequestId: '',
     overrideDecision: 'APPROVE',
@@ -396,22 +395,6 @@ export default function AdminPage() {
       showToast({ message: `Failed to load queue: ${err.message}`, type: 'error' })
     }
   }, [fieldOps.sessionId, saveFieldResult])
-
-  const handleBiometricVerification = useCallback(async () => {
-    try {
-      if (!fieldOps.sessionId || !fieldOps.voterId || !fieldOps.biometricTemplateHash) {
-        throw new Error('sessionId, voterId and biometricTemplateHash are required')
-      }
-      const data = await verifyBiometric({
-        sessionId: fieldOps.sessionId,
-        voterId: fieldOps.voterId,
-        biometricTemplateHash: fieldOps.biometricTemplateHash,
-      })
-      saveFieldResult('Biometric verification result', data)
-    } catch (err) {
-      showToast({ message: `Verification failed: ${err.message}`, type: 'error' })
-    }
-  }, [fieldOps.biometricTemplateHash, fieldOps.sessionId, fieldOps.voterId, saveFieldResult])
 
   const handleCreateOverride = useCallback(async () => {
     try {
@@ -1496,19 +1479,10 @@ export default function AdminPage() {
                     placeholder="Voter UUID"
                   />
                 </label>
-                <label>
-                  <span className="field-label">Biometric SHA-256 hash</span>
-                  <input
-                    className="field-input"
-                    value={fieldOps.biometricTemplateHash}
-                    onChange={(e) => updateFieldOps({ biometricTemplateHash: e.target.value })}
-                    placeholder="64 hex characters"
-                  />
-                </label>
+                
               </div>
 
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-                <AnimatedButton className="button button--primary button--inline" onClick={handleBiometricVerification}>Verify Biometric</AnimatedButton>
                 <AnimatedButton className="button button--ghost button--inline" onClick={handleIssueBallotToken}>Issue Ballot Token</AnimatedButton>
               </div>
 
@@ -1519,7 +1493,7 @@ export default function AdminPage() {
                     className="field-input"
                     value={fieldOps.manualReasonCode}
                     onChange={(e) => updateFieldOps({ manualReasonCode: e.target.value })}
-                    placeholder="BIOMETRIC_SENSOR_FAILURE"
+                    placeholder="e.g. MANUAL_REVIEW"
                   />
                 </label>
                 <label>

@@ -164,7 +164,7 @@ Required state checks at vote time:
 
 ## 7.5 Biometric and Verification
 
-- FR-015: Fingerprint verification shall be required before ballot issuance in supervised booth mode. **As implemented:** enrolment was removed with the fake biometric gate, so only legacy enrolled hashes can match; for all other voters FR-017 manual verification is the operative path.
+- FR-015: Fingerprint verification shall be required before ballot issuance in supervised booth mode. **As implemented:** the biometric endpoint was removed entirely (2026-12-24) — no enrolment exists and the column is gone. FR-017 manual verification is the only path to ballot issuance in booth mode.
 - FR-016: System shall enforce max failed biometric attempts and cooldown lock.
 - FR-017: If biometric fails, system shall support manual verification workflow with reason code and dual authorization policy.
 - FR-018: Manual verification shall require Supervisor action and optional Admin second approval for high-risk scenarios.

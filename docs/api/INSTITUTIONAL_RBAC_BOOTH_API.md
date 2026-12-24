@@ -248,6 +248,9 @@ Request:
 
 ### POST /verification/biometric
 
+> **Retired (2026-12-24):** this endpoint was removed from the codebase. No biometric enrolment exists, so it could only ever fail closed. The operative booth path is the manual override flow below (sections 3.4+); ballot issuance now requires an approved override.
+
+
 Role: SUPERVISOR, ADMIN, SUPER_ADMIN
 
 Request:

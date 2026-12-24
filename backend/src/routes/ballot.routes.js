@@ -81,17 +81,6 @@ router.post('/issue', authenticate, authorize('admin', 'supervisor'), csrfProtec
             });
         }
 
-        const hasVerifiedAttempt = await VoteAttempt.findOne({
-            where: {
-                election_id: session.election_id,
-                voter_id: voter.voter_id,
-                booth_session_id: session.session_id,
-                attempt_type: 'VERIFICATION',
-                outcome: 'VERIFIED',
-            },
-            order: [['attempted_at', 'DESC']],
-        });
-
         const hasApprovedOverride = await ManualOverrideRequest.findOne({
             where: {
                 election_id: session.election_id,
@@ -102,11 +91,14 @@ router.post('/issue', authenticate, authorize('admin', 'supervisor'), csrfProtec
             order: [['resolved_at', 'DESC']],
         });
 
-        if (!hasVerifiedAttempt && !hasApprovedOverride) {
+        // Biometric verification was retired (no enrolment exists; see
+        // verification.routes.js). An approved manual override is the
+        // only path to issuance, exactly as the error code has always said.
+        if (!hasApprovedOverride) {
             return res.status(409).json({
                 success: false,
                 code: 'OVERRIDE_APPROVAL_REQUIRED',
-                error: 'Voter must pass identity verification or receive approved override before ballot issuance',
+                error: 'Voter must receive an approved manual override before ballot issuance',
             });
         }
 

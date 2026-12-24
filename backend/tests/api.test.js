@@ -619,6 +619,16 @@ describe('assertElectionOpen (in-transaction election-state guard)', () => {
     });
 });
 
+describe('Biometric verification endpoint (retired)', () => {
+    it('POST /api/v1/verification/biometric is no longer mounted', async () => {
+        const response = await request(app)
+            .post('/api/v1/verification/biometric')
+            .send({ sessionId: 'x', voterId: 'y', biometricTemplateHash: 'a'.repeat(64) });
+
+        expect(response.status).toBe(404);
+    });
+});
+
 describe('Mock blockchain route (removed)', () => {
     it('POST /api/blockchain/query is no longer mounted', async () => {
         const response = await request(app)
