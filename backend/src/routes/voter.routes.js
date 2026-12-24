@@ -9,6 +9,15 @@ const { hashAadhaar } = require('../utils/aadhaar.js');
 
 
 const router = express.Router();
+// Response shaping: credential material never leaves the server in a
+// voter payload (password hash / Aadhaar HMAC stripped at serialization).
+const publicVoter = (row) => {
+    const obj = row && typeof row.toJSON === 'function' ? row.toJSON() : { ...row };
+    delete obj.password;
+    delete obj.aadhar_hash;
+    return obj;
+};
+
 const getAdminScope = (req) => {
     if (req.user?.adminRole === 'SUPER_ADMIN') return {};
     if (req.user?.adminId) return { admin_id: req.user.adminId };
@@ -48,7 +57,6 @@ router.get('/', authenticate, authorize('admin'), async (req, res) => {
             where[Op.or] = [
                 ...(aadhaarHash ? [{ aadhar_hash: aadhaarHash }] : []),
                 { email: { [Op.like]: `%${search}%` } },
-                { phone_number: { [Op.like]: `%${search}%` } },
             ];
         }
 
@@ -63,7 +71,7 @@ router.get('/', authenticate, authorize('admin'), async (req, res) => {
 
         res.json({
             success: true,
-            voters,
+            voters: voters.map(publicVoter),
             pagination: {
                 total,
                 limit: parseInt(limit),
@@ -116,9 +124,7 @@ router.get('/:voterId', authenticate, async (req, res) => {
             });
         }
 
-        // Don't send biometric hash
-        const voterData = voter.toJSON();
-        delete voterData.biometric_hash;
+        const voterData = publicVoter(voter);
 
         res.json({
             success: true,
@@ -169,24 +175,29 @@ router.put('/:voterId', authenticate, authorize('admin'), async (req, res) => {
 
         await voter.save();
 
-        // Log the update
-        await AuditLog.create({
-            event_type: 'VOTER_UPDATE',
-            action: 'UPDATE_VOTER',
-            user_id: req.user.voterId,
-            ip_address: req.ip,
-            user_agent: req.get('user-agent'),
-            status: 'success',
-            details: {
-                voterId,
-                updatedFields: Object.keys(req.body),
-            },
-        });
+        // Log the update (best-effort: an audit-store outage must not
+        // fail the already-saved update; consistent with other audit sites)
+        try {
+            await AuditLog.create({
+                event_type: 'VOTER_UPDATE',
+                action: 'UPDATE_VOTER',
+                user_id: req.user.adminId || req.user.voterId,
+                ip_address: req.ip,
+                user_agent: req.get('user-agent'),
+                status: 'success',
+                details: {
+                    voterId,
+                    updatedFields: Object.keys(req.body),
+                },
+            });
+        } catch (auditErr) {
+            console.warn('Voter update audit write failed:', auditErr.message);
+        }
 
         res.json({
             success: true,
             message: 'Voter updated successfully',
-            voter: voter.toJSON(),
+            voter: publicVoter(voter),
         });
     } catch (error) {
         console.error('Error updating voter:', error);

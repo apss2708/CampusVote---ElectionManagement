@@ -874,6 +874,48 @@ describe('Results publication policy', () => {
     }, 30000);
 });
 
+describe('Voter response shaping (no credential material)', () => {
+    it('admin voter list/detail/update never expose password or aadhar_hash', async () => {
+        const passwordHash = await bcrypt.hash('ShapePass123', 12);
+        const voter = await Voter.create({
+            email: 'shape@example.com',
+            password: passwordHash,
+            full_name: 'Shape Voter',
+            aadhar_hash: hashAadhaar('676767676767'),
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+        });
+
+        const login = await request(app)
+            .post('/api/v1/auth/admin/login')
+            .send({ username: 'admin', password: 'admin123' });
+        expect(login.status).toBe(200);
+        const auth = { Authorization: `Bearer ${login.body.token}` };
+
+        const detail = await request(app).get(`/api/v1/voters/${voter.voter_id}`).set(auth);
+        expect(detail.status).toBe(200);
+        expect(detail.body.voter.password).toBeUndefined();
+        expect(detail.body.voter.aadhar_hash).toBeUndefined();
+
+        const list = await request(app).get('/api/v1/voters?search=shape@example.com').set(auth);
+        expect(list.status).toBe(200);
+        expect(list.body.voters.length).toBeGreaterThan(0);
+        for (const row of list.body.voters) {
+            expect(row.password).toBeUndefined();
+            expect(row.aadhar_hash).toBeUndefined();
+        }
+
+        const updated = await request(app)
+            .put(`/api/v1/voters/${voter.voter_id}`)
+            .set(auth)
+            .send({ status: 'active' });
+        expect(updated.status).toBe(200);
+        expect(updated.body.voter.password).toBeUndefined();
+        expect(updated.body.voter.aadhar_hash).toBeUndefined();
+    }, 30000);
+});
+
 describe('Mock blockchain route (removed)', () => {
     it('POST /api/blockchain/query is no longer mounted', async () => {
         const response = await request(app)
