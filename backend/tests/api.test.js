@@ -5,7 +5,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const app = require('../src/server');
 const { sequelize } = require('../src/db');
-const { District, Election, Candidate, AdminUser, Voter, RevokedToken, OutboxEvent, Participation } = require('../src/models/index.js');
+const { District, Election, Candidate, AdminUser, Voter, RevokedToken, OutboxEvent, Participation, Student } = require('../src/models/index.js');
 const { hashAadhaar } = require('../src/utils/aadhaar.js');
 const { generateToken } = require('../src/middleware/auth.middleware.js');
 const fabricService = require('../src/services/fabricService.js');
@@ -27,92 +27,79 @@ async function seedCoreData() {
         country: 'India',
     });
 
-    const passwordHash = await bcrypt.hash('admin123', 12);
-    await AdminUser.create({
-        username: 'admin',
-        email: 'admin@example.com',
-        password_hash: passwordHash,
-        role: 'SUPER_ADMIN',
-        district_id: DISTRICT_ID,
-        is_active: true,
-    });
+        await Student.create({
+            roll_number: 'STU0001',
+            full_name: 'Test Voter',
+            email: 'voter@example.com',
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+            department: 'Computer Science',
+            course: 'Computer Science',
+            program: 'B.Tech',
+            section: 'A',
+        });
 
-    await sequelize.query(`
-        CREATE TABLE IF NOT EXISTS iot_terminals (
-            terminal_id TEXT PRIMARY KEY,
-            district_id TEXT,
-            status TEXT,
-            created_at DATETIME,
-            updated_at DATETIME
-        )
-    `);
+        await Student.create({
+            roll_number: 'STU0002',
+            full_name: 'Duplicate Voter',
+            email: 'dup@example.com',
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+            department: 'Computer Science',
+            course: 'Computer Science',
+            program: 'B.Tech',
+            section: 'A',
+        });
 
-    await sequelize.query(
-        `INSERT OR REPLACE INTO iot_terminals (terminal_id, district_id, status, created_at, updated_at)
-         VALUES (:terminalId, :districtId, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-        {
-            replacements: {
-                terminalId: TERMINAL_ID,
-                districtId: DISTRICT_ID,
-            },
-        }
-    );
-
-    await Election.create({
-        election_id: ELECTION_ID,
-        name: 'Test Election',
-        description: 'Integration test election',
-        election_type: 'INSTITUTIONAL',
-        start_date: new Date(Date.now() - 60 * 60 * 1000),
-        end_date: new Date(Date.now() + 60 * 60 * 1000),
-        status: 'ACTIVE',
-    });
-
-    await Candidate.create({
-        candidate_id: CANDIDATE_ID,
-        election_id: ELECTION_ID,
-        district_id: DISTRICT_ID,
-        full_name: 'Candidate One',
-        party_name: 'Student Front',
-        party_symbol: 'SF',
-        status: 'active',
-    });
-}
-
-describe('Authentication API', () => {
+        await Student.create({
+            roll_number: 'STU0003',
+            full_name: 'Vote Voter',
+            email: 'vote@example.com',
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+            department: 'Computer Science',
+            course: 'Computer Science',
+            program: 'B.Tech',
+            section: 'A',
+        });describe('Authentication API', () => {
     beforeAll(async () => {
         await seedCoreData();
     });
 
-    describe('POST /api/v1/auth/register-voter', () => {
         it('should register a new voter', async () => {
             const response = await request(app)
-                .post('/api/v1/auth/register-voter')
+            .post('/api/v1/auth/signup-voter')
                 .send({
-                    aadharNumber: '123456789012',
-                    fullName: 'Test Voter',
-                    biometricTemplate: 'simulated_hash_123',
-                    districtId: DISTRICT_ID,
+                    rollNumber: 'STU0001',
                     email: 'voter@example.com',
+                    password: 'TestPass123',
+                    fullName: 'Test Voter',
+                    aadharNumber: '123456789012',
                 });
 
-            expect(response.status).toBe(201);
-            expect(response.body.success).toBe(true);
-            expect(response.body.voter).toHaveProperty('voterId');
+            console.log('Response status:', response.status);
+        console.log('Response body:', JSON.stringify(response.body, null, 2));
+        expect(response.status).toBe(201);
+        expect(response.body.success).toBe(true);
+        expect(response.body.voter).toHaveProperty('voterId');
         });
 
         it('should reject duplicate Aadhar number', async () => {
-            await request(app)
-                .post('/api/v1/auth/register-voter')
-                .send({
-                    aadharNumber: '999999999999',
-                    fullName: 'Duplicate Voter',
-                    biometricTemplate: 'hash_1',
-                    districtId: DISTRICT_ID,
-                });
-
+        await request(app)
+            .post('/api/v1/auth/signup-voter')
+            .send({
+                rollNumber: 'STU0003',
+                email: 'dup2@example.com',
+                password: 'DupPass456',
+                fullName: 'Duplicate Voter 2',
+                aadharNumber: '999999999999',
+                districtId: DISTRICT_ID,
+            });
             const response = await request(app)
-                .post('/api/v1/auth/register-voter')
+                .post('/api/v1/auth/signup-voter')
                 .send({
                     aadharNumber: '999999999999',
                     fullName: 'Duplicate Voter 2',
@@ -120,6 +107,7 @@ describe('Authentication API', () => {
                     districtId: DISTRICT_ID,
                 });
 
+        console.log('Response:', JSON.stringify(response.body, null, 2));
             expect(response.status).toBe(409);
             expect(response.body.error).toBeDefined();
         });
@@ -161,10 +149,9 @@ describe('Authentication API', () => {
                 });
 
             expect(response.status).toBe(401);
-            expect(response.body.error).toBeDefined();
+        expect(response.body.error).toBeDefined();
         });
     });
-});
 
 describe('Vote Casting API', () => {
     let voterToken;
@@ -174,12 +161,13 @@ describe('Vote Casting API', () => {
 
     beforeAll(async () => {
         const register = await request(app)
-            .post('/api/v1/auth/register-voter')
+            .post('/api/v1/auth/signup-voter')
             .send({
-                aadharNumber: '222222222222',
+                rollNumber: 'STU0002',
+                email: 'vote@example.com',
+                password: 'VotePass123',
                 fullName: 'Vote Voter',
-                biometricTemplate: 'voter_hash',
-                districtId: DISTRICT_ID,
+                aadharNumber: '222222222222',
             });
 
         voterId = register.body?.voter?.voterId;
@@ -251,6 +239,7 @@ describe('Vote Casting API', () => {
                 submitSpy.mockRestore();
             }
 
+            console.log('FULL RESPONSE:', JSON.stringify(response.body, null, 2));
             expect(response.status).toBe(201);
             expect(response.body.success).toBe(true);
             expect(response.body).toHaveProperty('voteId');
@@ -275,7 +264,7 @@ describe('Vote Casting API', () => {
 
         it('deferred ledger outbox payload contains no voter/candidate linkage', async () => {
             const reg = await request(app)
-                .post('/api/v1/auth/register-voter')
+                .post('/api/v1/auth/signup-voter')
                 .send({
                     aadharNumber: '444444444444',
                     fullName: 'Deferred Voter',
@@ -330,6 +319,7 @@ describe('Vote Casting API', () => {
             start_date: new Date(Date.now() - 60 * 60 * 1000),
             end_date: new Date(Date.now() + 60 * 60 * 1000),
             status: 'ACTIVE',
+            districtId: DISTRICT_ID,
         });
         await Candidate.create({
             candidate_id: CANDIDATE2_ID,
