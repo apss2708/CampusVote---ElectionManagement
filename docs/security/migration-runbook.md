@@ -13,7 +13,8 @@ production database.
 
 ## Release-step ownership (production)
 
-The Render start command is `npm run start:migrate`, which runs in order:
+On Render, ONE release step (`preDeployCommand` in `render.yaml`) runs
+BEFORE the new version serves traffic; it runs, in order:
 
 1. `npm run db:sync` — the **only** sanctioned schema sync
    (`CAMPUSVOTE_FORCE_SYNC=1`); creates tables on a fresh database.
@@ -22,15 +23,20 @@ The Render start command is `npm run start:migrate`, which runs in order:
    Starting the server directly against an unprepared production
    database fails fast instead of mutating schema implicitly.
 2. `npm run db:migrate` — versioned SQL migrations under a Postgres
-   advisory lock (safe if multiple instances boot at once). Applied
+   advisory lock. Applied
    checksums are verified: editing an already-applied migration file
    fails the run nonzero. The runner owns the transaction (files must
    not contain BEGIN/COMMIT).
 3. `npm run db:aadhaar` — Aadhaar HMAC backfill (idempotent).
-4. `npm start` — the server.
 
-All connections to Neon use verified TLS (`rejectUnauthorized: true`);
-local development uses the host/password branch without SSL.
+Only then does the web worker start (`npm start`, no schema mutation).
+Rollback of a bad deploy = Render rolls back to the previous deploy;
+schema changes still require a restore/new migration per above.
+
+All connections to Neon use verified TLS (`rejectUnauthorized: true`
+unless `DATABASE_SSL=false` is set for a local/CI Postgres without TLS —
+never in production); local development otherwise uses the
+host/password branch without SSL.
 
 ## Before applying (all environments)
 
@@ -105,7 +111,7 @@ Neon branch, then redeploying the previous application version.
   and removed; dump retained locally only (never committed).
 - Migration-determinism rehearsal (2026-12-24): tampering a tracked
   checksum makes `db:migrate` exit 1 with a mismatch error; restoring
-  the row returns exit 0. Full `start:migrate` chain verified on an
+  the row returns exit 0. Full release-step chain (`db:sync` → `db:migrate` → `db:aadhaar`) verified on an
   existing DB and on a fresh empty DB (26 tables, `/ready` ready,
   bootstrap admin login and seed work). Direct production `npm start`
   against an empty DB exits 1 by design (sync skipped). Neon TLS

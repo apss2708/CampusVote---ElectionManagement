@@ -10,8 +10,14 @@ info:
     ## Authentication
     Browser sessions use HttpOnly cookies: a 15-minute JWT access token
     (`auth_token`) renewed by a rotating refresh cookie via
-    `POST /auth/refresh`. API clients may instead send
-    `Authorization: Bearer <jwt>`.
+    `POST /auth/refresh`. Browser login/refresh responses never contain
+    a JWT. Non-browser API clients obtain a Bearer token explicitly via
+    `POST /auth/token-exchange` (same credentials, no cookies set) and
+    send `Authorization: Bearer <jwt>`. The legacy
+    `POST /auth/register-voter` endpoint is retired (410); registration
+    is institutional signup + pending approval only.
+    Credential-setting endpoints reject untrusted Origin headers and
+    non-JSON bodies (login-CSRF guard).
     ```
     Authorization: Bearer <your_jwt_token>
     ```
@@ -140,9 +146,9 @@ paths:
                 properties:
                   success:
                     type: boolean
-                  token:
+                  csrfToken:
                     type: string
-                    description: New access JWT (also set as HttpOnly cookie)
+                    description: Fresh CSRF token for the rotated cookie session (no JWT in JSON)
         '401':
           description: Refresh token invalid, expired, or reuse detected
           content:
@@ -184,11 +190,48 @@ paths:
                 properties:
                   success:
                     type: boolean
-                  token:
+                  csrfToken:
                     type: string
-                  role:
-                    type: string
-                    enum: [admin, observer]
+                  user:
+                    type: object
+                    description: Admin profile (session itself travels in HttpOnly cookies; no JWT in JSON)
+
+  /auth/token-exchange:
+    post:
+      tags: [Authentication]
+      summary: Exchange credentials for a Bearer token (non-browser clients)
+      description: >-
+        Explicit bearer flow for API clients/scripts. Accepts
+        {username, password} (admin), {email, password} or
+        {aadharNumber, password} (voter). Returns a short-lived JWT and
+        sets NO cookies — browser sessions use the cookie-only logins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: { type: string }
+                email: { type: string, format: email }
+                aadharNumber: { type: string, pattern: '^\d{12}$' }
+                password: { type: string }
+      responses:
+        '200':
+          description: Bearer token issued (no cookies set)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  token: { type: string }
+                  tokenType: { type: string, example: Bearer }
+                  expiresIn: { type: string }
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Approval pending (voter) or untrusted Origin
 
   /votes/cast:
     post:
@@ -1162,99 +1205,3 @@ components:
                       $ref: '#/components/schemas/AuditLog'
                   pagination:
                     type: object
-
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-
-  schemas:
-    Voter:
-      type: object
-      properties:
-        voterId:
-          type: string
-          format: uuid
-        aadharNumber:
-          type: string
-        districtId:
-          type: string
-          format: uuid
-        firstName:
-          type: string
-        lastName:
-          type: string
-        email:
-          type: string
-        phoneNumber:
-          type: string
-        status:
-          type: string
-          enum: [ACTIVE, BLOCKED, PENDING]
-        createdAt:
-          type: string
-          format: date-time
-
-    Election:
-      type: object
-      properties:
-        electionId:
-          type: string
-          format: uuid
-        electionName:
-          type: string
-        electionType:
-          type: string
-          enum: [GENERAL, LOCAL, REFERENDUM, BY_ELECTION]
-        startDate:
-          type: string
-          format: date-time
-        endDate:
-          type: string
-          format: date-time
-        status:
-          type: string
-          enum: [SCHEDULED, ACTIVE, COMPLETED, CANCELLED]
-
-    ElectionInput:
-      type: object
-      required:
-        - electionName
-        - electionType
-        - startDate
-        - endDate
-      properties:
-        electionName:
-          type: string
-        electionType:
-          type: string
-          enum: [GENERAL, LOCAL, REFERENDUM]
-        startDate:
-          type: string
-          format: date-time
-        endDate:
-          type: string
-          format: date-time
-        description:
-          type: string
-
-    AuditLog:
-      type: object
-      properties:
-        _id:
-          type: string
-        eventType:
-          type: string
-        userId:
-          type: string
-        timestamp:
-          type: string
-          format: date-time
-        success:
-          type: boolean
-        ipAddress:
-          type: string
-        metadata:
-          type: object

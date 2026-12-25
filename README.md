@@ -140,7 +140,7 @@ backend/         Node.js + Express API, Sequelize models, seed script
 frontend/        React + Vite app (public pages, admin, voter, observer)
 scripts/         CI dependency-audit gate (check-audit.js)
 docs/            Design specifications (architecture, API, security)
-tests/           Test suite
+backend/tests/   Jest suite (API integration on SQLite, unit tests)
 ```
 
 ---
@@ -153,7 +153,10 @@ Facts about the running system, not aspirational ones:
   Aadhaar numbers exist only as keyed HMAC-SHA256 hashes
 - HTTPS in transit; Helmet sets the HTTP security headers; production
   refuses to start without explicit secrets (no baked-in defaults)
-- Sessions: 15-minute JWT access tokens in HttpOnly cookies, rotating
+- Sessions: browser logins are cookie-only (no JWT in JSON; login-CSRF
+  Origin guard on credential endpoints); non-browser API clients use the
+  explicit `POST /api/v1/auth/token-exchange` Bearer flow (no cookies).
+  15-minute JWT access tokens in HttpOnly cookies, rotating
   refresh tokens (hashed at rest, reuse revokes the family), DB-backed
   logout revocation, and CSRF enforcement on every cookie-authenticated
   unsafe request (bearer-token clients are exempt by policy)
@@ -172,10 +175,14 @@ Facts about the running system, not aspirational ones:
 ## Testing & CI
 
 GitHub Actions runs on every push/PR to `main`: backend lint + syntax
-build + test suite, frontend lint + build, gitleaks secret scanning,
-and a dependency-audit gate that fails on high/critical findings
-(dated exceptions only, see
+build + test suite, a PostgreSQL migration job (clean bootstrap →
+idempotent re-run → checksum-drift must fail closed), frontend lint +
+build, gitleaks secret scanning, and a dependency-audit gate that fails
+on high/critical findings (dated exceptions only, see
 [audit exceptions](docs/security/audit-exceptions.md)).
+The frontend has no automated test runner yet — browser flows are
+covered by the backend API suite and manual QA, `npm run test:frontend`
+is a no-op placeholder (`--if-present`).
 
 ---
 

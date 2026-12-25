@@ -48,19 +48,17 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
 ## Authentication Endpoints
 
 ### 1. Register Voter
-**POST** `/api/v1/auth/signup-voter` (institutional signup; legacy IoT-era `/api/v1/auth/register-voter` also exists)
+**POST** `/api/v1/auth/signup-voter` (institutional signup, pending admin approval; legacy `/api/v1/auth/register-voter` is RETIRED and returns 410 `REGISTRATION_RETIRED` — it creates nothing)
 
 **Request:**
 ```json
 {
-  "aadharNumber": "123456789012",
-  "password": "secret-password",
-  "districtId": "uuid",
-  "firstName": "John",
-  "lastName": "Doe",
-  "dateOfBirth": "1990-01-15",
+  "rollNumber": "STU0001",
   "email": "john@example.com",
-  "phoneNumber": "+911234567890"
+  "password": "secret-password",
+  "fullName": "John Doe",
+  "aadharNumber": "123456789012",
+  "districtId": "uuid"
 }
 ```
 
@@ -70,10 +68,10 @@ For institutional election supervisor and booth workflows (RBAC scopes, eligibil
   "success": true,
   "data": {
     "voterId": "uuid",
-    "status": "ACTIVE",
+    "status": "pending",
     "registrationDate": "2024-02-09T01:30:00Z"
   },
-  "message": "Voter registered successfully"
+  "message": "Registration successful. Awaiting admin approval."
 }
 ```
 
@@ -96,10 +94,12 @@ whole session family.
 ```json
 {
   "success": true,
-  "token": "jwt_token_here"
+  "csrfToken": "<hmac-bound-csrf-token>"
 }
 ```
-(Set-Cookie: `auth_token` HttpOnly + replacement `refresh_token` HttpOnly)
+(No JWT in JSON. Set-Cookie: `auth_token` HttpOnly + replacement
+`refresh_token` HttpOnly. Non-browser clients use
+`POST /api/v1/auth/token-exchange` for a Bearer token instead.)
 
 **Errors:**
 - 401: `REFRESH_INVALID` / `REFRESH_EXPIRED` / `REFRESH_REUSE_DETECTED`
@@ -126,7 +126,6 @@ against predictable seeded values and authenticated no one)
 {
   "success": true,
   "data": {
-    "token": "jwt_token_here",
     "role": "ADMIN",
     "permissions": ["CREATE_ELECTION", "MANAGE_CANDIDATES"]
   }

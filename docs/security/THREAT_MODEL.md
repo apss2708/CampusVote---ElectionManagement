@@ -48,6 +48,12 @@ provided" so nobody mistakes them for protections.
 | Token theft (XSS) | Access token in HttpOnly cookie (JS cannot read it); 15-min expiry; unique `jti` so revocation is per-session |
 | Token theft (leaked/replayed refresh) | Refresh tokens hashed at rest, single-use with rotation; reuse of a rotated token revokes the whole family; logout revokes both tokens in DB |
 | CSRF on cookie-authenticated mutations | Central guard: every unsafe cookie-authenticated request (any role) must present the HMAC-bound CSRF token; bearer clients exempt by policy; pre-auth endpoints exempt |
+| Login CSRF (victim forced into attacker's session) | Credential-setting endpoints reject untrusted Origin / cross-site Fetch Metadata and non-JSON bodies; trusted origins = `CORS_ORIGIN` (+ localhost in dev) |
+| JWT leaked via login JSON to browser JS | Browser login/refresh JSON never contains a JWT (HttpOnly cookie only); non-browser Bearer tokens come solely from the explicit `POST /auth/token-exchange`, which sets no cookies |
+| Revoked token accepted by manual verifiers | `GET /auth/verify` and admin-creation elevation use DB-revocation-aware verification; `authenticate` and the CSRF guard enforce the same issuer/audience/expiry as issued tokens |
+| Legacy enrollment squatting accounts | `POST /auth/register-voter` retired (410, creates nothing, CSRF exemption removed); only institutional signup + pending approval creates voters |
+| Cross-tenant reads (results preview/export, proposals, participation status) | Object-level checks: non-SUPER_ADMIN admins/observers access only elections they created; participation status is same-district only; deny by default |
+| Realtime cross-tenant leakage | WebSocket broadcasts are role-audienced AND tenant-scoped (owning admin / district; SUPER_ADMIN all) with allowlisted DTOs — student events carry no ORM dump beyond the owning admin's own records, SOS/fraud are district-scoped, vote events carry electionId+castDate only |
 | Forged audit entries | Audit creation restricted to admins; audit details credential-redacted before persist |
 | Session fixation via dead token | Dead-token 401s clear cookies server-side; client refreshes once, then returns to sign-in |
 | Credential stuffing | Login rate limiting (failures only), bcrypt cost 12 |
