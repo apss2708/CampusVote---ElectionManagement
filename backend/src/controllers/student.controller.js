@@ -8,6 +8,28 @@ const getAdminScope = (req) => {
     return {};
 };
 
+// Realtime payloads are allowlisted DTOs (never raw ORM instances) and
+// tenant-scoped to the owning admin (SUPER_ADMIN receives all).
+const studentBroadcastDto = (student) => ({
+    student_id: student.student_id,
+    roll_number: student.roll_number,
+    name: student.name,
+    department: student.department,
+    course: student.course,
+    program: student.program,
+    section: student.section,
+    class_name: student.class_name,
+    academic_year: student.academic_year,
+    semester: student.semester,
+    admin_id: student.admin_id,
+});
+const broadcastStudentEvent = (type, student) => {
+    const dto = (student && student.student_id && student.roll_number)
+        ? studentBroadcastDto(student)
+        : student;
+    broadcastMessage(type, dto, ['admin'], { adminId: student?.admin_id || undefined });
+};
+
 const normalizeText = (value) => {
     if (value === undefined || value === null) return '';
     return String(value).trim();
@@ -174,7 +196,7 @@ exports.createStudent = async (req, res) => {
         });
         
         // Broadcast new student creation in real-time
-        broadcastMessage('STUDENT_CREATED', student);
+        broadcastStudentEvent('STUDENT_CREATED', student);
         
         res.status(201).json(student);
     } catch (error) {
@@ -219,7 +241,7 @@ exports.updateStudent = async (req, res) => {
         await student.update(req.body);
         
         // Broadcast student update in real-time
-        broadcastMessage('STUDENT_UPDATED', student);
+        broadcastStudentEvent('STUDENT_UPDATED', student);
         
         res.json(student);
     } catch (error) {
@@ -250,7 +272,7 @@ exports.deleteStudent = async (req, res) => {
         await student.destroy();
         
         // Broadcast student deletion in real-time
-        broadcastMessage('STUDENT_DELETED', { student_id: studentId });
+        broadcastMessage('STUDENT_DELETED', { student_id: studentId }, ['admin'], { adminId: student.admin_id || undefined });
         
         res.json({ status: 'success', message: 'Student deleted' });
     } catch (error) {
@@ -292,7 +314,7 @@ exports.seedStudents = async (req, res) => {
         const createdStudents = await Student.bulkCreate(sampleStudents);
         
         // Broadcast refresh signal for students
-        broadcastMessage('STUDENTS_REFRESHED', { count: createdStudents.length });
+        broadcastMessage('STUDENTS_REFRESHED', { count: createdStudents.length }, ['admin'], { adminId: req.user?.adminId || undefined });
         
         res.json({ status: 'success', message: '100 sample student entries created.', count: createdStudents.length });
     } catch (error) {
@@ -339,7 +361,7 @@ exports.importStudents = async (req, res) => {
             await Student.destroy({ where: scope, truncate: false });
             const createdStudents = await Student.bulkCreate(payload, { validate: true });
 
-            broadcastMessage('STUDENTS_REFRESHED', { count: createdStudents.length });
+            broadcastMessage('STUDENTS_REFRESHED', { count: createdStudents.length }, ['admin'], { adminId: req.user?.adminId || undefined });
 
             return res.json({
                 status: 'success',
@@ -356,7 +378,7 @@ exports.importStudents = async (req, res) => {
             updateOnDuplicate: ['name', 'department', 'course', 'program', 'section', 'class_name', 'academic_year', 'semester', 'admin_id'],
         });
 
-        broadcastMessage('STUDENTS_REFRESHED', { count: createdStudents.length });
+        broadcastMessage('STUDENTS_REFRESHED', { count: createdStudents.length }, ['admin'], { adminId: req.user?.adminId || undefined });
 
         return res.json({
             status: 'success',

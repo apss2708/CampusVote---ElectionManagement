@@ -97,6 +97,7 @@ const initWebSocketServer = (server) => {
     });
 
     console.log(`\n📡 WebSocket Server initialized alongside HTTP server`);
+    return wss;
 };
 
 /**
@@ -110,12 +111,30 @@ const audienceForType = (type) => {
 };
 
 /**
- * Broadcasts a message to connected clients in the event's audience.
- * @param {string} type - Event type (e.g., 'VOTE_CAST', 'FRAUD_ALERT')
- * @param {Object} payload - Data payload to send (allowlisted by callers)
- * @param {string[]} [audienceRoles] - override audience (defaults per type)
+ * Tenant scope check for a connected client. SUPER_ADMIN sees all.
+ * When scope.adminId is set, only that admin (or SUPER_ADMIN) receives;
+ * when scope.districtId is set, only clients whose token carries that
+ * district (or SUPER_ADMIN) receive. No scope = role audience only
+ * (used for minimized, non-personal events like VOTE_CAST counts).
  */
-const broadcastMessage = (type, payload, audienceRoles) => {
+const isClientInScope = (user, scope) => {
+    if (!scope) return true;
+    if (!user) return false;
+    if (user.adminRole === 'SUPER_ADMIN') return true;
+    if (scope.adminId && user.adminId !== scope.adminId) return false;
+    if (scope.districtId && user.districtId !== scope.districtId) return false;
+    return true;
+};
+
+/**
+ * Broadcasts a message to connected clients in the event's audience
+ * AND tenant scope.
+ * @param {string} type - Event type (e.g., 'VOTE_CAST', 'FRAUD_ALERT')
+ * @param {Object} payload - Data payload to send (allowlisted DTOs only)
+ * @param {string[]} [audienceRoles] - override audience (defaults per type)
+ * @param {{adminId?: string, districtId?: string}} [scope] - tenant scope
+ */
+const broadcastMessage = (type, payload, audienceRoles, scope) => {
     if (!wss) {
         logger.warn('WebSocket server not initialized; cannot broadcast message');
         return;
@@ -130,7 +149,7 @@ const broadcastMessage = (type, payload, audienceRoles) => {
 
     let clientCount = 0;
     wss.clients.forEach((client) => {
-        if (client.readyState === 1 && audience.includes(client.cvUser?.role)) { // 1 = OPEN
+        if (client.readyState === 1 && audience.includes(client.cvUser?.role) && isClientInScope(client.cvUser, scope)) { // 1 = OPEN
             client.send(message);
             clientCount++;
         }
@@ -179,5 +198,6 @@ module.exports = {
     broadcastVoteTally,
     broadcastBlockEvent,
     broadcastAlert,
-    broadcastVoteCast
+    broadcastVoteCast,
+    isClientInScope,
 };

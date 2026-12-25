@@ -42,6 +42,22 @@ const tallyFromDatabase = async (electionId) => {
  * public results handler (preview/export stay role-gated instead).
  */
 const isPublished = (election) => Boolean(election) && election.status === 'COMPLETED';
+
+/**
+ * Object-level scope for privileged results access (preview/export):
+ * SUPER_ADMIN may access any election; other admins/observers only
+ * elections they created. Deny by default.
+ */
+const canAccessElectionResults = (req, election) => {
+    if (!election) return false;
+    if (req.user?.adminRole === 'SUPER_ADMIN') return true;
+    return Boolean(req.user?.adminId) && election.created_by_admin_id === req.user.adminId;
+};
+const sendElectionAccessDenied = (res) => res.status(403).json({
+    success: false,
+    error: 'Access denied',
+    code: 'INSUFFICIENT_ROLE',
+});
 const sendNotPublished = (res, election) => res.status(403).json({
     success: false,
     error: 'Results are not yet published',
@@ -63,6 +79,9 @@ router.get('/:electionId/preview', authenticate, authorize('admin', 'observer'),
         });
         if (!election) {
             return res.status(404).json({ success: false, error: 'Election not found' });
+        }
+        if (!canAccessElectionResults(req, election)) {
+            return sendElectionAccessDenied(res);
         }
 
         let results = [];
@@ -363,6 +382,9 @@ router.get('/:electionId/export', authenticate, authorize('admin', 'observer'), 
                 success: false,
                 error: 'Election not found',
             });
+        }
+        if (!canAccessElectionResults(req, election)) {
+            return sendElectionAccessDenied(res);
         }
 
         // Fetch results

@@ -287,7 +287,7 @@ router.post('/alerts', async (req, res) => {
                 reason,
                 confidence,
                 detectedAt,
-            });
+            }, undefined, district ? { districtId: district } : undefined);
         } catch (wsErr) {
             console.warn('WebSocket broadcast for alert failed:', wsErr.message);
         }

@@ -529,6 +529,16 @@ router.post('/:id/status/propose', authenticate, authorize('admin'), csrfProtect
  */
 router.get('/:id/status/proposals', authenticate, authorize('admin', 'observer'), async (req, res) => {
     try {
+        const election = await Election.findByPk(req.params.id);
+        if (!election) {
+            return res.status(404).json({ success: false, error: 'Election not found' });
+        }
+        // Non-SUPER_ADMIN admins/observers can only see proposals for elections
+        // they created or manage (same helper as other election routes;
+        // observer claims carry role='observer', so role alone is not the test).
+        if (!canAccessElection(req, election)) {
+            return res.status(403).json({ success: false, error: 'Access denied', code: 'INSUFFICIENT_ROLE' });
+        }
         const proposals = await PollApproval.findAll({
             where: { election_id: req.params.id },
             order: [['created_at', 'DESC']],

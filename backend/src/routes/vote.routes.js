@@ -43,7 +43,10 @@ router.post('/sos', authenticate, async (req, res) => {
             // Broadcast copy excludes raisedBy (voter identity); the full
             // payload is retained in the admin-only audit record below.
             const { raisedBy, ...broadcastPayload } = payload;
-            broadcastMessage('SOS_ALERT', broadcastPayload);
+            // District-scoped when known: responders in other districts
+            // (and other tenants' admins) do not receive the alert.
+            broadcastMessage('SOS_ALERT', broadcastPayload, undefined,
+                payload.districtId ? { districtId: payload.districtId } : undefined);
         } catch (error) {
             logger.warn('Failed to broadcast SOS alert over WebSocket', { error: error.message });
         }
@@ -154,11 +157,21 @@ router.get('/status/:voterId/:electionId', authenticate, async (req, res) => {
         const { voterId, electionId } = req.params;
 
         // Participation status is personal data: voters may only query
-        // themselves; admins may query anyone. (Previously unauthenticated.)
+        // themselves; admins may query anyone within their scope.
         const isSelf = req.user?.role === 'voter' && req.user?.voterId === voterId;
         const isAdmin = req.user?.role === 'admin';
         if (!isSelf && !isAdmin) {
             return res.status(403).json({ error: 'Access denied', code: 'INSUFFICIENT_ROLE' });
+        }
+
+        // Non-SUPER_ADMIN admins can only see participation for voters
+        // in their own district.
+        let targetVoter = null;
+        if (isAdmin && req.user?.adminRole !== 'SUPER_ADMIN') {
+            targetVoter = await Voter.findByPk(voterId);
+            if (!targetVoter || targetVoter.district_id !== req.user?.districtId) {
+                return res.status(403).json({ error: 'Access denied', code: 'INSUFFICIENT_ROLE' });
+            }
         }
 
         // Check database
