@@ -21,6 +21,11 @@ exports.voteLimiter = rateLimit({
         message: 'Please contact election officials if you need assistance',
     },
     skipSuccessfulRequests: true, // Only count failed requests
+    // The integration suite exercises many intentional cast failures
+    // (mismatch, ledger-closed, double-vote) from one IP; a production
+    // anti-abuse budget would make the suite order-dependent. Limiter
+    // behavior itself is not under test there.
+    skip: () => process.env.NODE_ENV === 'test',
     standardHeaders: true,
     legacyHeaders: false,
 });

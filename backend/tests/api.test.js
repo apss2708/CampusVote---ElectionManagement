@@ -7,7 +7,7 @@ const app = require('../src/server');
 const { sequelize } = require('../src/db');
 const { District, Election, Candidate, AdminUser, Voter, RevokedToken, OutboxEvent, Participation, Student } = require('../src/models/index.js');
 const { hashAadhaar } = require('../src/utils/aadhaar.js');
-const { generateToken } = require('../src/middleware/auth.middleware.js');
+const { generateToken, revokeToken } = require('../src/middleware/auth.middleware.js');
 const fabricService = require('../src/services/fabricService.js');
 const AuditLogModel = require('../src/models/auditLog.model.js');
 const voteService = require('../src/services/voteService.js');
@@ -16,6 +16,24 @@ const DISTRICT_ID = 'd4d5fa69-2142-4e26-b7aa-8e5177a3d7bb';
 const ELECTION_ID = 'd290f1ee-6c54-4b01-90e6-d701748f0851';
 const CANDIDATE_ID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
 const TERMINAL_ID = '11111111-2222-3333-4444-555555555555';
+
+
+// Non-browser clients obtain a Bearer token via the explicit
+// token-exchange flow (browser logins are cookie-only now).
+async function adminBearerToken() {
+    const res = await request(app)
+        .post('/api/v1/auth/token-exchange')
+        .send({ username: 'admin', password: 'admin123' });
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTruthy();
+    return res.body.token;
+}
+
+const cookieValueOf = (res, name) => {
+    const all = (res.headers['set-cookie'] || []).join('; ');
+    const m = all.match(new RegExp(`${name}=([^;]+)`));
+    return m ? m[1] : null;
+};
 
 async function seedCoreData() {
     await sequelize.sync({ force: true });
@@ -27,44 +45,80 @@ async function seedCoreData() {
         country: 'India',
     });
 
+    // signup-voter requires a pre-seeded Student row (roll number lookup).
+    // Student model fields: name/department/course/program are NOT NULL.
+    for (const [roll, name] of [
+        ['STU0001', 'Test Voter'],
+        ['STU0002', 'Vote Voter'],
+        ['STU0003', 'Duplicate Voter'],
+        ['STU0004', 'Duplicate Voter Two'],
+        ['STU0005', 'Deferred Voter'],
+    ]) {
         await Student.create({
-            roll_number: 'STU0001',
-            full_name: 'Test Voter',
-            email: 'voter@example.com',
-            district_id: DISTRICT_ID,
-            status: 'active',
-            is_approved: true,
+            roll_number: roll,
+            name,
             department: 'Computer Science',
             course: 'Computer Science',
             program: 'B.Tech',
             section: 'A',
         });
+    }
 
-        await Student.create({
-            roll_number: 'STU0002',
-            full_name: 'Duplicate Voter',
-            email: 'dup@example.com',
-            district_id: DISTRICT_ID,
-            status: 'active',
-            is_approved: true,
-            department: 'Computer Science',
-            course: 'Computer Science',
-            program: 'B.Tech',
-            section: 'A',
-        });
+    // iot_terminals has no Sequelize model and ensurePrerequisiteTables
+    // is Postgres-only; voteService.resolveTerminalRef queries it on
+    // every cast, so the test DB needs it created explicitly.
+    await sequelize.query(`
+        CREATE TABLE IF NOT EXISTS iot_terminals (
+            terminal_id TEXT PRIMARY KEY,
+            mac_address TEXT UNIQUE,
+            district_id TEXT,
+            location TEXT,
+            status TEXT,
+            firmware_version TEXT,
+            last_heartbeat DATETIME,
+            registered_at DATETIME,
+            created_at DATETIME,
+            updated_at DATETIME
+        )
+    `);
+    await sequelize.query(
+        `INSERT OR REPLACE INTO iot_terminals (terminal_id, district_id, status, created_at, updated_at)
+         VALUES (:terminalId, :districtId, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        { replacements: { terminalId: TERMINAL_ID, districtId: DISTRICT_ID } },
+    );
 
-        await Student.create({
-            roll_number: 'STU0003',
-            full_name: 'Vote Voter',
-            email: 'vote@example.com',
-            district_id: DISTRICT_ID,
-            status: 'active',
-            is_approved: true,
-            department: 'Computer Science',
-            course: 'Computer Science',
-            program: 'B.Tech',
-            section: 'A',
-        });describe('Authentication API', () => {
+    const passwordHash = await bcrypt.hash('admin123', 12);
+    await AdminUser.create({
+        username: 'admin',
+        email: 'admin@example.com',
+        password_hash: passwordHash,
+        role: 'SUPER_ADMIN',
+        district_id: DISTRICT_ID,
+        is_active: true,
+    });
+
+    await Election.create({
+        election_id: ELECTION_ID,
+        name: 'Test Election',
+        description: 'Integration test election',
+        election_type: 'INSTITUTIONAL',
+        start_date: new Date(Date.now() - 60 * 60 * 1000),
+        end_date: new Date(Date.now() + 60 * 60 * 1000),
+        status: 'ACTIVE',
+    });
+
+    await Candidate.create({
+        candidate_id: CANDIDATE_ID,
+        election_id: ELECTION_ID,
+        district_id: DISTRICT_ID,
+        full_name: 'Candidate One',
+        party_name: 'Student Front',
+        party_symbol: 'SF',
+        status: 'active',
+    });
+}
+
+describe('Authentication API', () => {
     beforeAll(async () => {
         await seedCoreData();
     });
@@ -101,9 +155,11 @@ async function seedCoreData() {
             const response = await request(app)
                 .post('/api/v1/auth/signup-voter')
                 .send({
-                    aadharNumber: '999999999999',
+                    rollNumber: 'STU0004',
+                    email: 'dup3@example.com',
+                    password: 'DupPass789',
                     fullName: 'Duplicate Voter 2',
-                    biometricTemplate: 'hash_2',
+                    aadharNumber: '999999999999',
                     districtId: DISTRICT_ID,
                 });
 
@@ -111,7 +167,6 @@ async function seedCoreData() {
             expect(response.status).toBe(409);
             expect(response.body.error).toBeDefined();
         });
-    });
 
     describe('POST /api/v1/auth/biometric (removed)', () => {
         it('no longer authenticates anyone', async () => {
@@ -137,7 +192,9 @@ async function seedCoreData() {
 
             expect(response.status).toBe(200);
             expect(response.body.success).toBe(true);
-            expect(response.body).toHaveProperty('token');
+            // Browser login is cookie-only: no JWT in JSON.
+            expect(response.body.token).toBeUndefined();
+            expect(cookieValueOf(response, 'auth_token')).toBeTruthy();
         });
 
         it('should reject invalid admin credentials', async () => {
@@ -152,6 +209,7 @@ async function seedCoreData() {
         expect(response.body.error).toBeDefined();
         });
     });
+});
 
 describe('Vote Casting API', () => {
     let voterToken;
@@ -170,7 +228,14 @@ describe('Vote Casting API', () => {
                 aadharNumber: '222222222222',
             });
 
+        expect(register.status).toBe(201);
         voterId = register.body?.voter?.voterId;
+        expect(voterId).toBeTruthy();
+        // Institutional signup is pending-approval; casting requires active.
+        await Voter.update(
+            { status: 'active', is_approved: true },
+            { where: { voter_id: voterId } },
+        );
 
         // Issue a real voter JWT through the same signer login routes use.
         voterToken = generateToken({ voterId, districtId: DISTRICT_ID, role: 'voter' });
@@ -219,6 +284,7 @@ describe('Vote Casting API', () => {
 
         it('should cast a vote successfully', async () => {
             const enabledSpy = jest.spyOn(fabricService, 'isEnabled').mockReturnValue(true);
+            const statusSpy = jest.spyOn(fabricService, 'checkVoterStatus').mockResolvedValue({ hasVoted: false });
             const submitSpy = jest.spyOn(fabricService, 'submitVote').mockResolvedValue({ txId: 'tx-anchor-1' });
             let response;
             try {
@@ -236,6 +302,7 @@ describe('Vote Casting API', () => {
                 expect(serialized).not.toContain(CANDIDATE_ID);
                 expect(serialized).not.toContain(TERMINAL_ID);
                 enabledSpy.mockRestore();
+                statusSpy.mockRestore();
                 submitSpy.mockRestore();
             }
 
@@ -266,15 +333,24 @@ describe('Vote Casting API', () => {
             const reg = await request(app)
                 .post('/api/v1/auth/signup-voter')
                 .send({
-                    aadharNumber: '444444444444',
+                    rollNumber: 'STU0005',
+                    email: 'deferred@example.com',
+                    password: 'DeferredPass123',
                     fullName: 'Deferred Voter',
+                    aadharNumber: '444444444444',
                     districtId: DISTRICT_ID,
                 });
             const voter2Id = reg.body?.voter?.voterId;
+            expect(reg.status).toBe(201);
             expect(voter2Id).toBeTruthy();
+            await Voter.update(
+                { status: 'active', is_approved: true },
+                { where: { voter_id: voter2Id } },
+            );
             const token2 = generateToken({ voterId: voter2Id, districtId: DISTRICT_ID, role: 'voter' });
 
             const enabledSpy = jest.spyOn(fabricService, 'isEnabled').mockReturnValue(true);
+            const statusSpy = jest.spyOn(fabricService, 'checkVoterStatus').mockResolvedValue({ hasVoted: false });
             const submitSpy = jest.spyOn(fabricService, 'submitVote').mockRejectedValue(new Error('fabric down'));
             try {
                 const response = await request(app)
@@ -303,6 +379,7 @@ describe('Vote Casting API', () => {
                 expect(outbox.payload.ballotId).toBe(response.body.voteId);
             } finally {
                 enabledSpy.mockRestore();
+                statusSpy.mockRestore();
                 submitSpy.mockRestore();
             }
         }, 30000);
@@ -420,13 +497,11 @@ describe('Vote Casting API', () => {
         });
 
         it('allows export with an admin token', async () => {
-            const login = await request(app)
-                .post('/api/v1/auth/admin/login')
-                .send({ username: 'admin', password: 'admin123' });
+            const token = await adminBearerToken();
 
             const response = await request(app)
                 .get(`/api/v1/results/${ELECTION_ID}/export`)
-                .set('Authorization', `Bearer ${login.body.token}`);
+                .set('Authorization', `Bearer ${token}`);
 
             expect(response.status).toBe(200);
         });
@@ -458,6 +533,7 @@ describe('HttpOnly cookie session', () => {
             .send({ email: 'cookie@example.com', password: 'CookiePass123' });
 
         expect(response.status).toBe(200);
+        expect(response.body.token).toBeUndefined();
         const setCookie = (response.headers['set-cookie'] || []).join('; ');
         expect(setCookie).toContain('auth_token=');
         expect(setCookie).toContain('HttpOnly');
@@ -475,7 +551,8 @@ describe('HttpOnly cookie session', () => {
         const relogin = await agent
             .post('/api/v1/auth/login-email')
             .send({ email: 'cookie@example.com', password: 'CookiePass123' });
-        const bearerToken = relogin.body.token;
+        // The pre-logout credential is the cookie's JWT value itself.
+        const bearerToken = cookieValueOf(relogin, 'auth_token');
         expect(bearerToken).toBeTruthy();
 
         const out = await agent.post('/api/v1/auth/logout');
@@ -609,7 +686,7 @@ describe('Refresh-token rotation', () => {
         const refresh2 = refreshCookieOf(rotated);
         expect(refresh2).toBeTruthy();
         expect(refresh2).not.toBe(refresh1);
-        expect(rotated.body.token).toBeTruthy();
+        expect(rotated.body.token).toBeUndefined();
 
         // Reusing the rotated-out token is detected as reuse and kills
         // the whole family (including the freshly issued token).
@@ -638,13 +715,11 @@ describe('Refresh-token rotation', () => {
 
 describe('GET /api/v1/operations/dashboard', () => {
     it('returns 200 for an admin (regression: dropped voting_records refs)', async () => {
-        const login = await request(app)
-            .post('/api/v1/auth/admin/login')
-            .send({ username: 'admin', password: 'admin123' });
+        const token = await adminBearerToken();
 
         const response = await request(app)
             .get('/api/v1/operations/dashboard')
-            .set('Authorization', `Bearer ${login.body.token}`);
+            .set('Authorization', `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body.success).toBe(true);
@@ -805,12 +880,13 @@ describe('Audit actor derivation', () => {
             .post('/api/v1/auth/admin/login')
             .send({ username: 'admin', password: 'admin123' });
         expect(login.status).toBe(200);
+        const bearerToken = await adminBearerToken();
 
         const spy = jest.spyOn(AuditLogModel, 'create').mockResolvedValue({ event_id: 'evt-test-1' });
         try {
             const response = await request(app)
                 .post('/api/v1/audit')
-                .set('Authorization', `Bearer ${login.body.token}`)
+                .set('Authorization', `Bearer ${bearerToken}`)
                 .send({
                     eventType: 'TEST_EVENT',
                     action: 'TEST_ACTION',
@@ -881,7 +957,7 @@ describe('Voter response shaping (no credential material)', () => {
             .post('/api/v1/auth/admin/login')
             .send({ username: 'admin', password: 'admin123' });
         expect(login.status).toBe(200);
-        const auth = { Authorization: `Bearer ${login.body.token}` };
+        const auth = { Authorization: `Bearer ${await adminBearerToken()}` };
 
         const detail = await request(app).get(`/api/v1/voters/${voter.voter_id}`).set(auth);
         expect(detail.status).toBe(200);
@@ -914,6 +990,274 @@ describe('Mock blockchain route (removed)', () => {
 
         expect(response.status).toBe(404);
     });
+});
+
+
+describe('Retired POST /api/v1/auth/register-voter (Phase 3)', () => {
+    it('returns 410 and cannot create an active/approved voter or claim an Aadhaar', async () => {
+        const aadhaar = '777777777777';
+        const before = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(aadhaar) } });
+        expect(before).toBeNull();
+
+        const response = await request(app)
+            .post('/api/v1/auth/register-voter')
+            .send({
+                aadharNumber: aadhaar,
+                fullName: 'Legacy Squatter',
+                districtId: DISTRICT_ID,
+                rollNumber: 'STU0001',
+            });
+
+        expect(response.status).toBe(410);
+        expect(response.body.code).toBe('REGISTRATION_RETIRED');
+        const after = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(aadhaar) } });
+        expect(after).toBeNull();
+    });
+});
+
+describe('Explicit bearer token-exchange (non-browser flow)', () => {
+    it('mints a voter Bearer token and sets no session cookies', async () => {
+        const response = await request(app)
+            .post('/api/v1/auth/token-exchange')
+            .send({ email: 'cookie@example.com', password: 'CookiePass123' });
+
+        expect(response.status).toBe(200);
+        expect(response.body.token).toBeTruthy();
+        expect(response.body.tokenType).toBe('Bearer');
+        const setCookie = (response.headers['set-cookie'] || []).join('; ');
+        expect(setCookie).not.toContain('auth_token=');
+        expect(setCookie).not.toContain('refresh_token=');
+
+        // The minted token authenticates API routes.
+        const check = await request(app)
+            .get('/api/v1/auth/verify')
+            .set('Authorization', `Bearer ${response.body.token}`);
+        expect(check.status).toBe(200);
+        expect(check.body.valid).toBe(true);
+    });
+
+    it('mints an admin Bearer token from username credentials', async () => {
+        const token = await adminBearerToken();
+        expect(token).toBeTruthy();
+    });
+
+    it('rejects wrong passwords', async () => {
+        const response = await request(app)
+            .post('/api/v1/auth/token-exchange')
+            .send({ email: 'cookie@example.com', password: 'WrongPass123' });
+        expect(response.status).toBe(401);
+    });
+});
+
+describe('Login-CSRF pre-auth guard (Origin / content-type)', () => {
+    it('rejects credential posts from an untrusted Origin', async () => {
+        const response = await request(app)
+            .post('/api/v1/auth/login-email')
+            .set('Origin', 'https://evil.example.com')
+            .send({ email: 'cookie@example.com', password: 'CookiePass123' });
+        expect(response.status).toBe(403);
+        expect(response.body.code).toBe('ORIGIN_NOT_ALLOWED');
+    });
+
+    it('rejects non-JSON credential posts (form-encoded login CSRF shape)', async () => {
+        const response = await request(app)
+            .post('/api/v1/auth/login-email')
+            .set('Content-Type', 'application/x-www-form-urlencoded')
+            .send('email=cookie%40example.com&password=CookiePass123');
+        expect(response.status).toBe(415);
+    });
+});
+
+describe('GET /auth/verify honors DB revocation (manual JWT consumer)', () => {
+    it('a revoked SUPER_ADMIN token is invalid at /verify, not just on protected routes', async () => {
+        const token = generateToken({
+            adminId: '99999999-9999-4999-8999-999999999999',
+            role: 'admin',
+            adminRole: 'SUPER_ADMIN',
+            districtId: DISTRICT_ID,
+        });
+        const ok = await request(app)
+            .get('/api/v1/auth/verify')
+            .set('Authorization', `Bearer ${token}`);
+        expect(ok.status).toBe(200);
+        expect(ok.body.valid).toBe(true);
+
+        await revokeToken(token);
+        const revoked = await request(app)
+            .get('/api/v1/auth/verify')
+            .set('Authorization', `Bearer ${token}`);
+        expect(revoked.status).toBe(401);
+        expect(revoked.body.valid).toBe(false);
+    });
+});
+
+describe('Object-level authorization: cross-tenant denial (Phase 4)', () => {
+    const OTHER_DISTRICT_ID = 'e6d5fa69-2142-4e26-b7aa-8e5177a3d7cc';
+    let officerId;
+    let officerToken; // same-district, non-owner officer
+    let foreignDistrictToken; // officer claiming another district
+    let statusVoterId;
+
+    beforeAll(async () => {
+        const passwordHash = await bcrypt.hash('OfficerPass123', 12);
+        const officer = await AdminUser.create({
+            username: 'officer1',
+            email: 'officer1@example.com',
+            password_hash: passwordHash,
+            role: 'ELECTION_OFFICER',
+            district_id: DISTRICT_ID,
+            is_active: true,
+        });
+        officerId = officer.admin_id;
+        officerToken = generateToken({
+            adminId: officerId, role: 'admin', adminRole: 'ELECTION_OFFICER', districtId: DISTRICT_ID,
+        });
+        foreignDistrictToken = generateToken({
+            adminId: officerId, role: 'admin', adminRole: 'ELECTION_OFFICER', districtId: OTHER_DISTRICT_ID,
+        });
+
+        const voter = await Voter.create({
+            email: 'scope@example.com',
+            password: passwordHash,
+            full_name: 'Scope Voter',
+            aadhar_hash: hashAadhaar('888888888888'),
+            district_id: DISTRICT_ID,
+            status: 'active',
+            is_approved: true,
+        });
+        statusVoterId = voter.voter_id;
+    });
+
+    it('non-owner officer cannot preview another admin\'s election', async () => {
+        const response = await request(app)
+            .get(`/api/v1/results/${ELECTION_ID}/preview`)
+            .set('Authorization', `Bearer ${officerToken}`);
+        expect(response.status).toBe(403);
+    });
+
+    it('non-owner officer cannot export another admin\'s election', async () => {
+        const response = await request(app)
+            .get(`/api/v1/results/${ELECTION_ID}/export`)
+            .set('Authorization', `Bearer ${officerToken}`);
+        expect(response.status).toBe(403);
+    });
+
+    it('non-owner officer cannot read status proposals for another admin\'s election', async () => {
+        const response = await request(app)
+            .get(`/api/v1/elections/${ELECTION_ID}/status/proposals`)
+            .set('Authorization', `Bearer ${officerToken}`);
+        expect(response.status).toBe(403);
+    });
+
+    it('owner officer CAN read proposals for their own election', async () => {
+        const OWNED_ID = 'd290f1ee-6c54-4b01-90e6-d701748f0852';
+        await Election.create({
+            election_id: OWNED_ID,
+            name: 'Officer Owned Election',
+            election_type: 'INSTITUTIONAL',
+            start_date: new Date(Date.now() - 3600e3),
+            end_date: new Date(Date.now() + 3600e3),
+            status: 'ACTIVE',
+            created_by_admin_id: officerId,
+        });
+        const response = await request(app)
+            .get(`/api/v1/elections/${OWNED_ID}/status/proposals`)
+            .set('Authorization', `Bearer ${officerToken}`);
+        expect(response.status).toBe(200);
+        expect(response.body.success).toBe(true);
+    });
+
+    it('foreign-district officer cannot read participation status; same-district officer can', async () => {
+        const foreign = await request(app)
+            .get(`/api/v1/votes/status/${statusVoterId}/${ELECTION_ID}`)
+            .set('Authorization', `Bearer ${foreignDistrictToken}`);
+        expect(foreign.status).toBe(403);
+
+        const sameDistrict = await request(app)
+            .get(`/api/v1/votes/status/${statusVoterId}/${ELECTION_ID}`)
+            .set('Authorization', `Bearer ${officerToken}`);
+        expect(sameDistrict.status).toBe(200);
+    });
+});
+
+describe('WebSocket tenant isolation (real sockets, Phase 5)', () => {
+    const http = require('http');
+    const WebSocket = require('ws');
+    const { initWebSocketServer, broadcastMessage } = require('../src/services/websocket.service.js');
+
+    const ADMIN_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const ADMIN_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    let server;
+    let wss;
+    let port;
+    const clients = [];
+
+    const connect = (token) => new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        const received = [];
+        ws.on('message', (data) => {
+            try { received.push(JSON.parse(String(data))); } catch { /* ignore */ }
+        });
+        ws.on('open', () => resolve({ ws, received }));
+        ws.on('error', reject);
+        clients.push(ws);
+    });
+
+    const waitFor = async (received, type, timeoutMs = 3000) => {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+            if (received.some((m) => m.type === type)) return true;
+            await new Promise((r) => setTimeout(r, 25));
+        }
+        return received.some((m) => m.type === type);
+    };
+
+    beforeAll(async () => {
+        server = http.createServer();
+        wss = initWebSocketServer(server);
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        port = server.address().port;
+    });
+
+    afterAll(async () => {
+        clients.forEach((ws) => { try { ws.terminate(); } catch { /* gone */ } });
+        if (wss) await new Promise((resolve) => wss.close(() => resolve()));
+        await Promise.race([
+            new Promise((resolve) => server.close(resolve)),
+            new Promise((resolve) => setTimeout(resolve, 2000)),
+        ]);
+    });
+
+    it('STUDENT_CREATED reaches only the owning admin (and SUPER_ADMIN), not another tenant admin', async () => {
+        const a = await connect(generateToken({ adminId: ADMIN_A, role: 'admin', adminRole: 'ELECTION_OFFICER', districtId: DISTRICT_ID }));
+        const b = await connect(generateToken({ adminId: ADMIN_B, role: 'admin', adminRole: 'ELECTION_OFFICER', districtId: DISTRICT_ID }));
+        const sup = await connect(generateToken({ adminId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', role: 'admin', adminRole: 'SUPER_ADMIN', districtId: null }));
+
+        broadcastMessage('STUDENT_CREATED', {
+            student_id: 's1', roll_number: 'STU9001', name: 'Scoped Student',
+            department: 'CS', course: 'B.Tech', program: 'Regular', admin_id: ADMIN_A,
+        }, ['admin'], { adminId: ADMIN_A });
+
+        expect(await waitFor(a.received, 'STUDENT_CREATED')).toBe(true);
+        expect(await waitFor(sup.received, 'STUDENT_CREATED')).toBe(true);
+        await new Promise((r) => setTimeout(r, 250));
+        expect(b.received.some((m) => m.type === 'STUDENT_CREATED')).toBe(false);
+    }, 15000);
+
+    it('SOS_ALERT reaches only same-district clients (and SUPER_ADMIN)', async () => {
+        const D1 = DISTRICT_ID;
+        const D2 = 'e6d5fa69-2142-4e26-b7aa-8e5177a3d7cc';
+        const a = await connect(generateToken({ adminId: ADMIN_A, role: 'admin', adminRole: 'ELECTION_OFFICER', districtId: D1 }));
+        const b = await connect(generateToken({ adminId: ADMIN_B, role: 'admin', adminRole: 'ELECTION_OFFICER', districtId: D2 }));
+
+        broadcastMessage('SOS_ALERT', { districtId: D1, reason: 'HELP_REQUEST' }, undefined, { districtId: D1 });
+
+        expect(await waitFor(a.received, 'SOS_ALERT')).toBe(true);
+        await new Promise((r) => setTimeout(r, 250));
+        expect(b.received.some((m) => m.type === 'SOS_ALERT')).toBe(false);
+    }, 15000);
 });
 
 afterAll(async () => {
