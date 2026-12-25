@@ -33,12 +33,15 @@ let sequelizeOptions = {
 if (DATABASE_URL) {
     // Verify the provider certificate (Neon/public CAs validate against
     // the system bundle). Local dev does not use DATABASE_URL, so the
-    // no-SSL host branch below is unaffected.
-    sequelizeOptions.dialectOptions = {
-        ssl: {
-            rejectUnauthorized: true,
-        },
-    };
+    // no-SSL host branch below is unaffected. DATABASE_SSL=false is a
+    // local/CI-only opt-out for Postgres without TLS (see db/migrate.js).
+    if (process.env.DATABASE_SSL !== 'false') {
+        sequelizeOptions.dialectOptions = {
+            ssl: {
+                rejectUnauthorized: true,
+            },
+        };
+    }
 } else {
     sequelizeOptions.host = process.env.POSTGRES_HOST || 'localhost';
     sequelizeOptions.port = process.env.POSTGRES_PORT || 5432;
@@ -984,9 +987,9 @@ const initializeDatabases = async () => {
     await ensureContextSchemas();
     await ensurePrerequisiteTables();
     // Schema ownership: production schema is created only by the explicit
-    // release step (db:sync, CAMPUSVOTE_FORCE_SYNC=1) followed by versioned
-    // migrations — server boot never mutates schema implicitly. Dev/test
-    // keeps convenient auto-sync.
+    // release step (npm run db:sync -> db:migrate -> db:aadhaar -> start).
+    // Server boot never mutates schema in production. Dev/test keeps
+    // convenient auto-sync.
     const forceSync = process.env.CAMPUSVOTE_FORCE_SYNC === '1';
     if (process.env.NODE_ENV === 'production' && !forceSync) {
         console.log('ℹ️  Production: schema sync skipped (run npm run db:sync as the release step)');
@@ -994,8 +997,12 @@ const initializeDatabases = async () => {
         await sequelize.sync();
         console.log('✅ Sequelize models synced');
     }
-
-    await ensureSchemaCompatibility();
+    // ensureSchemaCompatibility adds columns/tables if missing — only safe
+    // to run in dev/test or when FORCE_SYNC=1. Production schema changes
+    // must come through versioned migrations.
+    if (process.env.NODE_ENV !== 'production' || forceSync) {
+        await ensureSchemaCompatibility();
+    }
 
     if (process.env.NODE_ENV === 'development') {
         connectMongoDB().catch(() => console.warn('⚠️ MongoDB failed (dev context preserved)'));

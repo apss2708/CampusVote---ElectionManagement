@@ -39,6 +39,59 @@ jobs:
           AADHAAR_HMAC_KEY: ci-test-aadhaar-hmac-key
         run: npm test -- --ci
 
+  migrations:
+    name: Migrations — PostgreSQL bootstrap/upgrade/idempotency/checksum
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-migration-password
+          POSTGRES_DB: campusvote_migrations_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: production
+      DATABASE_URL: postgres://postgres:ci-migration-password@localhost:5432/campusvote_migrations_ci
+      DATABASE_SSL: "false"
+      JWT_SECRET: ci-test-jwt-secret
+      CSRF_SECRET: ci-test-csrf-secret
+      ENCRYPTION_MASTER_KEY: ci-test-encryption-key
+      AADHAAR_HMAC_KEY: ci-test-aadhaar-hmac-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      # Release step on a clean database: sanctioned schema sync, then
+      # versioned migrations must apply cleanly...
+      - name: Schema sync (clean bootstrap)
+        working-directory: backend
+        run: npm run db:sync
+      - name: Migrations apply
+        working-directory: backend
+        run: npm run db:migrate
+      # ...and a second run must be a no-op (idempotency).
+      - name: Migrations idempotent (second run applies nothing)
+        working-directory: backend
+        run: npm run db:migrate
+      # Checksum drift on an applied migration must fail closed (nonzero).
+      - name: Checksum drift fails closed
+        run: |
+          PGPASSWORD=ci-migration-password psql -h localhost -U postgres -d campusvote_migrations_ci \
+            -c "UPDATE schema_migrations SET checksum = 'deadbeef' WHERE migration_name = (SELECT migration_name FROM schema_migrations ORDER BY id LIMIT 1);"
+          cd backend
+          if npm run db:migrate; then
+            echo "ERROR: migration runner accepted a tampered checksum"
+            exit 1
+          fi
+          echo "Checksum drift correctly rejected"
+
   frontend:
     name: Frontend — lint + build
     runs-on: ubuntu-latest

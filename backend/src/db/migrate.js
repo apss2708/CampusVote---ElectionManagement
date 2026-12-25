@@ -14,7 +14,9 @@ const pool = new Pool(
     process.env.DATABASE_URL
         ? {
             connectionString: process.env.DATABASE_URL,
-            ssl: { rejectUnauthorized: true },
+            // Verified TLS by default (production Neon etc.). DATABASE_SSL=false
+            // is ONLY for local/CI Postgres without TLS — never production.
+            ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: true },
             max: 20,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 10000,
