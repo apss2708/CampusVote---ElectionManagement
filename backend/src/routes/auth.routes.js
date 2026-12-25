@@ -3,14 +3,14 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { Voter, Student, AdminUser } = require('../models/index.js');
-const { generateToken, verifyToken, authenticate, authorize, revokeToken } = require('../middleware/auth.middleware.js');
+const { generateToken, verifyTokenWithRevocation, authenticate, authorize, revokeToken } = require('../middleware/auth.middleware.js');
 const { validateVoterSignup, validateAdminLogin, validateAdminRegister, handleValidationErrors } = require('../middleware/validation.middleware.js');
 const { authLimiter } = require('../middleware/rateLimit.middleware.js');
-const { makeCsrfToken, csrfProtection } = require('../middleware/csrf.middleware.js');
+const { makeCsrfToken, csrfProtection, preAuthBrowserGuard } = require('../middleware/csrf.middleware.js');
 const { getPermissionsForAdminRole, getRoleClaimForAdminRole } = require('../modules/rbac/permissionMap.js');
 const logger = require('../utils/logger.js');
 const { hashAadhaar, normalizeAadhaar } = require('../utils/aadhaar.js');
-const { setAuthCookie, setCsrfCookie, setRefreshCookie, clearAuthCookies, getRefreshToken } = require('../utils/sessionCookie.js');
+const { setAuthCookie, setCsrfCookie, setRefreshCookie, clearAuthCookies, getRefreshToken, getCookieToken } = require('../utils/sessionCookie.js');
 const { issueRefreshToken, rotateRefreshToken, revokeFamilyByToken, revokeAllForSubject } = require('../services/refreshToken.service.js');
 const { sequelize } = require('../db/index.js');
 const { isProduction } = require('../utils/envGuard.js');
@@ -60,85 +60,26 @@ const resolveAdminFromStudent = async (rollNumber) => {
 
 /**
  * POST /api/v1/auth/register-voter
- * Legacy registration endpoint (IoT flow)
+ * Retired — no longer accepts new voter registrations.
+ * Institutional signup uses the pending-approval workflow instead;
+ * this endpoint is kept only to return a deliberate 410 so that
+ * older clients do not silently succeed in creating voters.
  */
 router.post('/register-voter', async (req, res) => {
-    try {
-        const {
-            aadharNumber,
-            fullName,
-            districtId,
-            rollNumber,
-        } = req.body;
-
-        // NOTE: no biometric enrolment. The previous flow stored a hash of a
-        // client-supplied template and later "verified" logins against it;
-        // with no real sensor that was a password anyone could compute.
-        if (!aadharNumber || !fullName || !districtId) {
-            return res.status(400).json({
-                error: 'Missing required fields',
-                required: ['aadharNumber', 'fullName', 'districtId'],
-            });
-        }
-
-        if (!/^\d{12}$/.test(aadharNumber)) {
-            return res.status(400).json({
-                error: 'Invalid Aadhar number',
-                message: 'Aadhar number must be exactly 12 digits',
-            });
-        }
-
-        const existingVoter = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(aadharNumber) } });
-        if (existingVoter) {
-            return res.status(409).json({
-                error: 'Voter already registered',
-                message: 'A voter with this Aadhar number already exists',
-            });
-        }
-
-        const adminId = await resolveAdminFromStudent(rollNumber);
-
-        const voter = await Voter.create({
-            roll_number: rollNumber || null,
-            aadhar_hash: hashAadhaar(aadharNumber),
-            full_name: fullName,
-            district_id: districtId,
-            admin_id: adminId,
-            status: 'active',
-            is_approved: true,
-        });
-
-        res.status(201).json({
-            success: true,
-            message: 'Voter registered successfully',
-            voter: {
-                voterId: voter.voter_id,
-                fullName: voter.full_name,
-                districtId: voter.district_id,
-                registrationDate: voter.registration_date,
-            },
-        });
-    } catch (error) {
-        logger.error('VOTER_REGISTRATION_ERROR', { error: error.message });
-        if (error.name === 'SequelizeUniqueConstraintError') {
-            return res.status(409).json({
-                error: 'Duplicate entry',
-                message: 'Voter with same Aadhar number already exists',
-            });
-        }
-
-        res.status(500).json({
-            error: 'Registration failed',
-            message: error.message,
-        });
-    }
+    return res.status(410).json({
+        success: false,
+        error: 'Voter registration endpoint retired',
+        code: 'REGISTRATION_RETIRED',
+        message: 'Voter registration is handled by the institutional signup workflow. '
+            + 'This endpoint no longer creates accounts.',
+    });
 });
 
 /**
  * POST /api/v1/auth/login-email
  * Voter login with email and password
  */
-router.post('/login-email', authLimiter, async (req, res) => {
+router.post('/login-email', authLimiter, preAuthBrowserGuard, async (req, res) => {
     try {
         const { email, password } = req.body;
 
@@ -205,7 +146,7 @@ router.post('/login-email', authLimiter, async (req, res) => {
  * Identify by Aadhaar number, then confirm with the account password.
  * Aadhaar alone never grants a session — it acts as a second username.
  */
-router.post('/login-aadhaar', authLimiter, async (req, res) => {
+router.post('/login-aadhaar', authLimiter, preAuthBrowserGuard, async (req, res) => {
     try {
         const raw = String(req.body.aadharNumber || req.body.aadhaarNumber || '').replace(/\s/g, '');
         const { password } = req.body;
@@ -323,7 +264,9 @@ router.post('/admin/register', authLimiter, validateAdminRegister, handleValidat
                     }
                     let decoded;
                     try {
-                        decoded = verifyToken(authHeader.substring(7));
+                        // Revocation-aware: a logged-out SUPER_ADMIN token
+                        // must not elevate admin creation.
+                        decoded = await verifyTokenWithRevocation(authHeader.substring(7));
                     } catch {
                         return { status: 401, body: { error: 'Invalid token' } };
                     }
@@ -384,7 +327,7 @@ router.post('/admin/register', authLimiter, validateAdminRegister, handleValidat
  * POST /api/v1/auth/admin/login
  * Admin login with username and password
  */
-router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErrors, async (req, res) => {
+router.post('/admin/login', authLimiter, preAuthBrowserGuard, validateAdminLogin, handleValidationErrors, async (req, res) => {
     try {
         const { username, password } = req.body;
 
@@ -443,18 +386,108 @@ router.post('/admin/login', authLimiter, validateAdminLogin, handleValidationErr
 });
 
 /**
+ * POST /api/v1/auth/token-exchange
+ * Explicit NON-BROWSER bearer-token flow. Browser logins never return
+ * a JWT in JSON (the HttpOnly cookie is the browser session); API
+ * clients/scripting instead present credentials here and receive a
+ * short-lived Bearer token, with NO cookies set. Accepts the same
+ * credential shapes as the browser logins:
+ *   { username, password }          -> admin
+ *   { email, password }             -> voter (email)
+ *   { aadharNumber, password }      -> voter (Aadhaar)
+ * Rate-limited like login; Origin/content-type guarded like login.
+ */
+router.post('/token-exchange', authLimiter, preAuthBrowserGuard, async (req, res) => {
+    try {
+        const body = req.body || {};
+        const password = body.password;
+        if (!password) {
+            return res.status(400).json({ error: 'Missing credentials', required: ['password'] });
+        }
+
+        // Admin shape
+        if (body.username) {
+            const admin = await AdminUser.findOne({ where: { username: body.username } });
+            if (!admin || !admin.is_active || !(await bcrypt.compare(String(password), admin.password_hash))) {
+                return res.status(401).json({ error: 'Invalid credentials' });
+            }
+            return res.json({
+                success: true,
+                token: buildAdminToken(admin),
+                tokenType: 'Bearer',
+                expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+                user: {
+                    adminId: admin.admin_id,
+                    username: admin.username,
+                    role: getRoleClaimForAdminRole(admin.role),
+                    adminRole: admin.role,
+                },
+            });
+        }
+
+        // Voter shapes: email or Aadhaar identifier + password
+        const aadhaarRaw = String(body.aadharNumber || body.aadhaarNumber || '').replace(/\s/g, '');
+        let voter = null;
+        if (body.email) {
+            voter = await Voter.findOne({ where: { email: body.email } });
+        } else if (aadhaarRaw) {
+            if (!/^\d{12}$/.test(aadhaarRaw)) {
+                return res.status(400).json({ error: 'Aadhaar number must be 12 digits' });
+            }
+            voter = await Voter.findOne({ where: { aadhar_hash: hashAadhaar(aadhaarRaw) } });
+        } else {
+            return res.status(400).json({
+                error: 'Missing credentials',
+                required: ['username | email | aadharNumber', 'password'],
+            });
+        }
+
+        const passwordOk = voter?.password
+            ? await bcrypt.compare(String(password), voter.password)
+            : false;
+        if (!voter || !passwordOk) {
+            return res.status(401).json({ error: 'Invalid credentials' });
+        }
+        if (voter.status !== 'active') {
+            return res.status(403).json({ code: 'APPROVAL_PENDING', error: 'Approval pending' });
+        }
+
+        return res.json({
+            success: true,
+            token: generateToken({
+                voterId: voter.voter_id,
+                districtId: voter.district_id,
+                adminId: voter.admin_id || null,
+                role: 'voter',
+            }),
+            tokenType: 'Bearer',
+            expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+            user: { voterId: voter.voter_id, email: voter.email, role: 'voter' },
+        });
+    } catch (error) {
+        logger.error('TOKEN_EXCHANGE_ERROR', { error: error.message });
+        return res.status(500).json({ error: 'Token exchange failed' });
+    }
+});
+
+/**
  * GET /api/v1/auth/verify
  * Verify JWT token validity
  */
 router.get('/verify', async (req, res) => {
     try {
         const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        const token = (authHeader && authHeader.startsWith('Bearer '))
+            ? authHeader.substring(7)
+            : getCookieToken(req);
+        if (!token) {
             return res.status(401).json({ valid: false, error: 'No token provided' });
         }
 
-        const token = authHeader.substring(7);
-        const decoded = verifyToken(token);
+        // Same contract as protected routes: signature/issuer/audience/
+        // expiry AND DB-backed revocation (a logged-out token is invalid
+        // here too, not just on `authenticate` routes).
+        const decoded = await verifyTokenWithRevocation(token);
         res.json({ valid: true, user: decoded });
     } catch (error) {
         res.status(401).json({ valid: false, error: error.message });
@@ -476,7 +509,7 @@ router.get('/csrf-token', authenticate, (req, res) => {
  * Exchange the refresh cookie for a fresh access token (rotation:
  * the presented refresh token is single-use; reuse revokes the family).
  */
-router.post('/refresh', authLimiter, async (req, res) => {
+router.post('/refresh', authLimiter, preAuthBrowserGuard, async (req, res) => {
     try {
         const presented = getRefreshToken(req) || req.body?.refreshToken;
         const rotated = await rotateRefreshToken(presented);
@@ -666,7 +699,7 @@ router.post('/change-password', authenticate, async (req, res) => {
  * POST /api/v1/auth/signup-voter
  * Register a new voter via email/password. Saves as pending.
  */
-router.post('/signup-voter', validateVoterSignup, handleValidationErrors, async (req, res) => {
+router.post('/signup-voter', preAuthBrowserGuard, validateVoterSignup, handleValidationErrors, async (req, res) => {
     try {
         const { rollNumber, email, password, fullName, aadharNumber, districtId } = req.body;
 

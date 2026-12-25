@@ -60,8 +60,75 @@ const CSRF_EXEMPT_PATHS = new Set([
     '/api/v1/auth/admin/login',
     '/api/v1/auth/refresh',
     '/api/v1/auth/signup-voter',
-    '/api/v1/auth/register-voter',
+    // Explicit non-browser bearer exchange: sets no cookies, so there is
+    // no ambient credential to abuse; Origin validation still applies
+    // at the route (preAuthBrowserGuard).
+    '/api/v1/auth/token-exchange',
+// '/api/v1/auth/register-voter' — retired; no exemption
 ]);
+
+const trustedOrigins = () => {
+    const configured = (process.env.CORS_ORIGIN || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    return configured.length > 0 ? configured : [
+        'http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002',
+        'http://127.0.0.1:3000', 'http://127.0.0.1:3001', 'http://127.0.0.1:3002',
+    ];
+};
+
+const isTrustedOrigin = (origin) => {
+    if (!origin) return false;
+    if (trustedOrigins().includes(origin)) return true;
+    // Local development convenience only; never in production.
+    if (!isProduction() && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+    return false;
+};
+
+/**
+ * Login-CSRF / credential-endpoint guard for pre-auth routes that SET
+ * cookies (login, signup, refresh) or mint tokens (token-exchange).
+ * Browsers always send Origin on POSTs; non-browser clients send none
+ * and are allowed through (they hold no ambient victim session to ride).
+ * A present-but-untrusted Origin, or Fetch Metadata claiming a
+ * cross-site request with no trusted Origin, is denied. Non-JSON
+ * bodies (classic form-encoded login CSRF) are denied too.
+ */
+const preAuthBrowserGuard = (req, res, next) => {
+    const contentType = String(req.headers['content-type'] || '');
+    if (contentType && !contentType.includes('application/json')) {
+        return res.status(415).json({
+            success: false,
+            error: 'Content-Type must be application/json',
+            code: 'UNSUPPORTED_MEDIA_TYPE',
+        });
+    }
+    const origin = req.headers.origin;
+    const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (origin && !isTrustedOrigin(origin)) {
+        return res.status(403).json({
+            success: false,
+            error: 'Origin not allowed',
+            code: 'ORIGIN_NOT_ALLOWED',
+        });
+    }
+    if (fetchSite === 'cross-site' && origin && !isTrustedOrigin(origin)) {
+        return res.status(403).json({
+            success: false,
+            error: 'Cross-site credential request denied',
+            code: 'ORIGIN_NOT_ALLOWED',
+        });
+    }
+    if (fetchSite === 'cross-site' && !origin) {
+        return res.status(403).json({
+            success: false,
+            error: 'Cross-site credential request denied',
+            code: 'ORIGIN_NOT_ALLOWED',
+        });
+    }
+    return next();
+};
 
 /**
  * Central guard for cookie-authenticated unsafe requests, independent of
@@ -81,7 +148,10 @@ const csrfCookieGuard = (req, res, next) => {
 
     let user;
     try {
-        user = jwt.verify(cookieToken, jwtSecret);
+        user = jwt.verify(cookieToken, jwtSecret, {
+            issuer: 'campusvote-api',
+            audience: 'campusvote-client',
+        });
     } catch {
         return next(); // authenticate will reject with its own 401
     }
@@ -97,4 +167,6 @@ module.exports = {
     csrfCookieGuard,
     makeCsrfToken,
     CSRF_EXEMPT_PATHS,
+    preAuthBrowserGuard,
+    isTrustedOrigin,
 };

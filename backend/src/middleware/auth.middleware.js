@@ -86,8 +86,13 @@ exports.authenticate = async (req, res, next) => {
             });
         }
 
-        // Verify token
-        const decoded = jwt.verify(token, JWT_SECRET);
+        // Verify token (same issuer/audience contract as verifyToken and
+        // tokens minted by generateToken — a token minted for another
+        // service/audience must never authenticate here).
+        const decoded = jwt.verify(token, JWT_SECRET, {
+            issuer: 'campusvote-api',
+            audience: 'campusvote-client',
+        });
 
         // Attach user info to request
         req.user = decoded;
@@ -174,4 +179,19 @@ exports.verifyToken = (token) => {
     } catch (error) {
         throw new Error('Invalid or expired token');
     }
+};
+
+/**
+ * Verify a manually-presented token exactly like `authenticate` does:
+ * signature + issuer/audience/expiry AND DB-backed revocation.
+ * Manual consumers (GET /auth/verify, admin-register elevation check)
+ * must use this — plain verifyToken would still accept a logged-out
+ * (revoked) SUPER_ADMIN token. Fail-closed on revocation-store errors
+ * (isTokenRevoked already returns true on error).
+ */
+exports.verifyTokenWithRevocation = async (token) => {
+    if (await exports.isTokenRevoked(token)) {
+        throw new Error('Token revoked');
+    }
+    return exports.verifyToken(token);
 };
