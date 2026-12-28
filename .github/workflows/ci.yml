@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Manual-only trigger for the load-test job below (never per-push).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -93,7 +95,7 @@ jobs:
           echo "Checksum drift correctly rejected"
 
   frontend:
-    name: Frontend — lint + build
+    name: Frontend — tests + lint + build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,12 +106,71 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install (workspaces)
         run: npm ci
+      - name: Tests (Vitest)
+        working-directory: frontend
+        run: npm test
       - name: Lint (0 errors required; exhaustive-deps warnings allowed)
         working-directory: frontend
         run: npm run lint
       - name: Build
         working-directory: frontend
         run: npm run build
+
+  load-test:
+    name: Load test (manual only)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-load-password
+          POSTGRES_DB: campusvote_load
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://postgres:ci-load-password@localhost:5432/campusvote_load
+      DATABASE_SSL: "false"
+      JWT_SECRET: ci-load-jwt-secret
+      CSRF_SECRET: ci-load-csrf-secret
+      ENCRYPTION_MASTER_KEY: ci-load-encryption-key
+      AADHAAR_HMAC_KEY: ci-load-aadhaar-hmac-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Seed disposable load database (3,000 voters)
+        working-directory: backend
+        env:
+          ALLOW_LOAD_SEED: "1"
+          LOAD_VOTERS: "3000"
+        run: npm run db:load-seed
+      - name: Start server
+        working-directory: backend
+        run: |
+          (PORT=3100 nohup node src/server.js > /tmp/load-server.log 2>&1 & echo $! > /tmp/load-server.pid)
+          for i in $(seq 1 30); do curl -sf http://localhost:3100/health && break; sleep 1; done
+      - name: Run Artillery load profile
+        working-directory: backend
+        run: npm run test:load
+      - name: Upload Artillery report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artillery-report
+          path: backend/tests/load/report.json
+          if-no-files-found: ignore
+      - name: Stop server
+        if: always()
+        run: kill "$(cat /tmp/load-server.pid)" 2>/dev/null || true
 
   security:
     name: Security — secret scan + dependency audit
