@@ -44,6 +44,9 @@ exports.authLimiter = rateLimit({
     // probe) must not lock out unrelated flows (login/refresh) from the
     // same IP — the default IP-only key shared one bucket across all of them.
     keyGenerator: (req) => `${req.ip}:${req.path}`,
+    // Skipped in test env like voteLimiter: the suite and the load
+    // profile exercise credential endpoints from one IP by design.
+    skip: () => process.env.NODE_ENV === 'test',
     standardHeaders: true,
     legacyHeaders: false,
 });

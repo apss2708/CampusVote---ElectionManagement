@@ -1,0 +1,75 @@
+# Load profile for the CURRENT API (rewritten 2026-12-29).
+#
+# Prerequisites:
+#   1. Disposable DB seeded:  ALLOW_LOAD_SEED=1 npm run db:load-seed
+#      (writes tests/load/voters.csv with per-voter credentials)
+#   2. Server running on the target below (default http://localhost:3100)
+#   3. Run: npm run test:load   (Artillery via npx; not a runtime dep)
+#
+# Flow per virtual user (mirrors production auth): explicit Bearer
+# token-exchange (no cookies in load context), then cast one vote.
+# Each VU consumes one unique CSV row, so no double-vote collisions.
+# The results scenario asserts the publication gate (403 while the
+# election is ACTIVE) instead of expecting counts.
+config:
+  target: "http://localhost:3100"
+  # Phases are sized to a single local instance: every VU performs a
+  # bcrypt(cost 12) verification, and native bcrypt hashing is CPU-bound per login,
+  # which caps single-process login throughput at roughly 5/sec.
+  # Raising sustained arrival beyond that measures queueing, not the
+  # application; scale the profile (and instances) for staging runs.
+  phases:
+    - duration: 10
+      arrivalRate: 2
+      name: "Warm up"
+    - duration: 20
+      arrivalRate: 2
+      rampTo: 5
+      name: "Ramp up"
+    - duration: 30
+      arrivalRate: 5
+      name: "Sustained"
+    - duration: 10
+      arrivalRate: 2
+      name: "Cool down"
+  payload:
+    path: "./voters.csv"
+    fields: ["email", "password", "electionId", "candidateId", "districtId", "terminalId"]
+    skipHeader: true
+  ensure:
+    maxErrorRate: 1
+    p95: 2000
+    p99: 5000
+
+scenarios:
+  - name: "Token exchange + cast vote"
+    weight: 90
+    flow:
+      - post:
+          url: "/api/v1/auth/token-exchange"
+          json:
+            email: "{{ email }}"
+            password: "{{ password }}"
+          capture:
+            - json: "$.token"
+              as: "authToken"
+          expect:
+            - statusCode: 200
+      - post:
+          url: "/api/v1/votes/cast"
+          headers:
+            Authorization: "Bearer {{ authToken }}"
+          json:
+            electionId: "{{ electionId }}"
+            candidateId: "{{ candidateId }}"
+            district: "{{ districtId }}"
+            terminalId: "{{ terminalId }}"
+          expect:
+            - statusCode: 201
+  - name: "Results stay gated while ACTIVE"
+    weight: 10
+    flow:
+      - get:
+          url: "/api/v1/results/{{ electionId }}"
+          expect:
+            - statusCode: 403

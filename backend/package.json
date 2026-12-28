@@ -9,19 +9,22 @@
     "db:migrate": "node src/db/migrate.js",
     "db:migrate:reset": "node src/db/migrate.js --reset",
     "db:seed": "node src/db/seed.js",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
+    "test": "jest --runInBand --coverage",
+    "test:watch": "jest --runInBand --watch",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "security-audit": "node src/utils/securityAudit.js",
     "build": "find src -name '*.js' -print0 | xargs -0 -n1 node --check",
     "db:sync": "node src/db/syncOnly.js",
     "db:aadhaar": "node src/db/migrate-aadhaar-hash.js",
-    "start:migrate": "npm run db:sync && npm run db:migrate && npm run db:aadhaar && npm start"
+    "start:migrate": "npm run db:sync && npm run db:migrate && npm run db:aadhaar && npm start",
+    "test:unit": "jest --runInBand tests/aadhaar.test.js tests/env-guard.test.js tests/redact.test.js tests/logic-polish.test.js tests/websocket-audience.test.js tests/refresh-concurrency.test.js",
+    "test:integration": "jest --runInBand tests/auth.test.js tests/votes.test.js tests/sessions.test.js tests/admin.test.js tests/websocket-isolation.test.js",
+    "test:load": "npx --yes artillery run tests/load/load-test.yml --output tests/load/report.json",
+    "db:load-seed": "node scripts/load-seed.js"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
+    "bcrypt": "^5.1.1",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
@@ -50,5 +53,30 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "setupFiles": [
+      "<rootDir>/tests/setup-env.js"
+    ],
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.js"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/server.js",
+      "!src/**/index.js"
+    ],
+    "coverageReporters": [
+      "text-summary"
+    ],
+    "coverageThresholds": {
+      "global": {
+        "lines": 41,
+        "statements": 40,
+        "functions": 39,
+        "branches": 27
+      }
+    }
   }
 }
