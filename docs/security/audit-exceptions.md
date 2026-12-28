@@ -11,6 +11,7 @@ dependency. Machine-readable list: `scripts/audit-exceptions.json`.
 | `fabric-network` (+ `fabric-common`, `fabric-protos`, `@grpc/grpc-js`, `jsrsasign`) | high/critical | Fix is the 1.4.20 major rewrite of an unmaintained SDK line | Integration disabled by default (`FABRIC_ENABLED` unset); SDK + circuit breaker lazy-required only when enabled; no ledger calls in deployed path | 2027-06-23 |
 | `tar` | high | Transitive via `sqlite3`/`node-gyp`; fix needs tar 8 major upstream | Build-time only (install-script extraction); application code never invokes it | 2027-06-23 |
 | `xlsx` (SheetJS) | high | No fixed version published to npm (fixes ship outside the registry) | Client-side only, parsing files explicitly chosen by a signed-in admin; never parsed server-side | 2027-06-23 |
+| `@mapbox/node-pre-gyp` | high | Transitive via native `bcrypt` install script (added 2026-12-29 when `bcryptjs` → `bcrypt` for login throughput; same `$2b$` hash format, all existing password hashes still verify) | Build-time only (prebuild download/compile at install); application code loads only the compiled binding, never node-pre-gyp | 2027-06-23 |
 
 Resolved rather than excepted (2026-12-22): `mongoose` 8→9 and
 `mongodb` driver (critical SRV-redirect advisories), `react-router`
@@ -33,6 +34,11 @@ and a new expiry (≤ 6 months).
   submits only unlinkable ballot anchors. `xlsx` is imported only by
   `StudentManagement.jsx` (client-side, admin-selected files).
   `tar` appears only via `sqlite3`/`node-gyp` install scripts.
+- **2026-12-29** — added `@mapbox/node-pre-gyp` (via native `bcrypt`,
+  replacing pure-JS `bcryptjs` after load testing showed login CPU was
+  the single-instance ceiling). Build-time only; re-review at expiry
+  (consider a napi-based bcrypt when its concurrent-verify throughput
+  is competitive).
   Exceptions stand until 2027-06-23; replacement work for xlsx
   (maintained parser) and the Fabric SDK (upgrade or removal) should
   be scheduled before that date.

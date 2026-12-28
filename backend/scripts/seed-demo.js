@@ -5,7 +5,7 @@
  */
 
 require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 
 // Force PostgreSQL mode (override any cached env from running backend process)

@@ -33,5 +33,10 @@
     "package": "xlsx",
     "reason": "SheetJS publishes fixes only outside the npm registry (no fixed npm version exists). Usage is client-side parsing of spreadsheet files explicitly selected by a signed-in admin in StudentManagement; no server-side parsing. Review: replace with a maintained parser or self-host a fixed SheetJS build.",
     "expires": "2027-06-23"
+  },
+  {
+    "package": "@mapbox/node-pre-gyp",
+    "reason": "Build-time only: transitive via the native bcrypt install script (prebuild download/compile); never loaded at runtime by application code (only the compiled bcrypt binding is). Same disposition as the tar exception. Review: replace bcrypt with a napi-based implementation or renew with evidence it stays build-time-only.",
+    "expires": "2027-06-23"
   }
 ]

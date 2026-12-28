@@ -873,7 +873,7 @@ const ensureSchemaCompatibility = async () => {
 };
 
 const ensureBootstrapAdmin = async () => {
-    const bcrypt = require('bcryptjs');
+    const bcrypt = require('bcrypt');
     const { AdminUser } = require('../models/index.js');
 
     const username = process.env.ADMIN_USERNAME;

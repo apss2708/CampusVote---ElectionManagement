@@ -334,23 +334,27 @@ class VoteService {
                 verificationHash: receiptToken,
             });
 
-            // 7. Async: fire telemetry + broadcast (non-fatal)
+            // 7. Async: fire telemetry + broadcast (non-fatal). These are
+            // deliberately NOT awaited: the ballot is already committed,
+            // and a slow/unavailable Kafka must not add seconds to the
+            // voter's receipt latency (measured locally at ~1.8s mean
+            // cast latency before this change). Aggregate telemetry only:
+            // no voter id, ballot id, choice or nonce in the same payload
+            // (that combination is a join key).
             try {
                 const { publishTelemetry } = require('./kafkaProducer.js');
-                // Aggregate telemetry only: no voter id, ballot id, choice or
-                // nonce in the same payload (that combination is a join key).
-                await publishTelemetry('election-telemetry', 'VOTE_CAST', {
+                publishTelemetry('election-telemetry', 'VOTE_CAST', {
                     electionId,
                     district: districtId,
                     timestamp: requestTs,
-                });
+                }).catch((error) => logger.warn('Kafka telemetry publish skipped', { error: error.message }));
             } catch (error) {
                 logger.warn('Kafka telemetry publish skipped', { error: error.message });
             }
 
             try {
                 const { publishPartitionedIoTBroadcast } = require('./kafkaProducer.js');
-                await publishPartitionedIoTBroadcast({
+                publishPartitionedIoTBroadcast({
                     electionId,
                     districtId,
                     messageType: 'IOT_VOTE_EVENT',
@@ -359,7 +363,7 @@ class VoteService {
                         terminalId,
                         timestamp: requestTs,
                     },
-                });
+                }).catch((error) => logger.warn('Kafka IoT broadcast skipped', { error: error.message }));
             } catch (error) {
                 logger.warn('Kafka IoT broadcast skipped', { error: error.message });
             }

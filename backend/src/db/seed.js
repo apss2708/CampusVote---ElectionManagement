@@ -15,7 +15,7 @@
  */
 require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
 
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { initializeDatabases, sequelize, closeDatabases } = require('./index.js');
 const { District, Election, Candidate, Student, Voter, AdminUser } = require('../models/index.js');
