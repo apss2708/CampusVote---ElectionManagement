@@ -176,13 +176,21 @@ Facts about the running system, not aspirational ones:
 
 GitHub Actions runs on every push/PR to `main`: backend lint + syntax
 build + test suite, a PostgreSQL migration job (clean bootstrap →
-idempotent re-run → checksum-drift must fail closed), frontend lint +
-build, gitleaks secret scanning, and a dependency-audit gate that fails
-on high/critical findings (dated exceptions only, see
+idempotent re-run → checksum-drift must fail closed), frontend tests +
+lint + build, gitleaks secret scanning, and a dependency-audit gate that
+fails on high/critical findings (dated exceptions only, see
 [audit exceptions](docs/security/audit-exceptions.md)).
-The frontend has no automated test runner yet — browser flows are
-covered by the backend API suite and manual QA, `npm run test:frontend`
-is a no-op placeholder (`--if-present`).
+
+Measured suite state (2026-12-29, re-measure before quoting):
+
+| Suite | Tests | Coverage / gate |
+|---|---|---|
+| Backend Jest (`backend/tests/`) | 83 tests, 11 files | `npm test` enforces ratchet thresholds in `backend/package.json` (lines 41 / statements 40 / functions 39 / branches 27; measured 42.7 / 42.1 / 41.7 / 28.3) |
+| Frontend Vitest (`frontend/src/**/*.test.js`) | 21 tests (API client + auth flows) | No coverage gate yet |
+| Load (Artillery, manual CI job) | See [load report](docs/testing/load-report.md) | p95 < 2s / p99 < 5s budgets in profile |
+
+Run locally: `npm run test:backend`, `npm run test:frontend`,
+`npm run test:integration` (full backend suite without coverage).
 
 ---
 

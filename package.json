@@ -17,14 +17,15 @@
     "build:frontends": "cd frontend && npm run build",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "cd backend && npm test",
-    "test:frontend": "npm --prefix frontend run test --if-present",
-    "test:integration": "cd backend && npx jest tests/api.test.js --ci",
+    "test:frontend": "npm --prefix frontend test",
+    "test:integration": "cd backend && npx jest --ci --runInBand",
     "lint": "npm run lint:backend && npm run lint:frontend",
     "lint:backend": "cd backend && npm run lint",
     "lint:frontend": "npm --prefix frontend run lint --if-present",
     "db:migrate": "cd backend && npm run db:migrate",
     "db:seed": "cd backend && npm run db:seed",
-    "clean": "rm -rf node_modules backend/node_modules frontend/node_modules dist build"
+    "clean": "rm -rf node_modules backend/node_modules frontend/node_modules dist build",
+    "test:load": "cd backend && npm run test:load"
   },
   "repository": {
     "type": "git",
