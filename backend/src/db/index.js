@@ -1004,7 +1004,11 @@ const initializeDatabases = async () => {
         await ensureSchemaCompatibility();
     }
 
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.CAMPUSVOTE_SCHEMA_ONLY === '1') {
+        // Release-step schema sync only: MongoDB (audit) and Redis
+        // (cache) are not needed to create/migrate the Postgres schema.
+        console.log('ℹ️  Schema-only init: skipping MongoDB/Redis connections');
+    } else if (process.env.NODE_ENV === 'development') {
         connectMongoDB().catch(() => console.warn('⚠️ MongoDB failed (dev context preserved)'));
         connectRedis().catch(() => console.warn('⚠️ Redis failed (dev context preserved)'));
     } else {

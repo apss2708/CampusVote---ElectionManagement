@@ -11,6 +11,12 @@
  */
 // This release step is the one sanctioned schema-sync in production.
 process.env.CAMPUSVOTE_FORCE_SYNC = '1';
+// Schema work needs PostgreSQL only. Skipping MongoDB/Redis keeps the
+// release step usable in pre-deploy environments that provision just
+// Postgres first (e.g. the CI migrations job), and a cache/audit outage
+// must not block schema migration — the server boot still fails closed
+// on those dependencies in production.
+process.env.CAMPUSVOTE_SCHEMA_ONLY = '1';
 const { initializeDatabases, closeDatabases } = require('./index.js');
 
 (async () => {
