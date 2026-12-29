@@ -10,7 +10,21 @@ organizations: import a student roll, define departments and candidates, open
 the polls, cast ballots, publish results, and keep an append-only record of
 every privileged action.
 
-Runs end to end on a free hosting stack — see [DEPLOYMENT.md](DEPLOYMENT.md).
+Can be hosted end to end on a free hosting stack — see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## 🔗 Live Links
+
+| Resource | Link |
+|---|---|
+| **Live frontend demo (Vercel)** | https://campus-vote-election-management.vercel.app |
+| **Source code (GitHub)** | https://github.com/apss2708/CampusVote---ElectionManagement |
+
+The frontend is deployed on Vercel from the `main` branch (GitHub
+integration — pushes auto-deploy). It currently serves the public
+pages (landing, about, policy, and demo walkthrough); authenticated
+flows (sign-in, dashboards, voting) require the backend deployment
+described in [DEPLOYMENT.md](DEPLOYMENT.md) (Render + Neon + MongoDB
+Atlas + Upstash) and will show a connection error until that is live.
 
 ---
 
